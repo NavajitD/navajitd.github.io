@@ -4,7 +4,7 @@
 //
 // Nothing about the search lives in this (public) repository. The backend is
 // the private NavajitD/jobhunt repository: a GitHub Action there pulls and
-// curates postings every morning and commits the result as JSON, and another
+// curates postings once a day and commits the result as JSON, and another
 // drafts a letter when asked. This page reads and writes those files, and
 // starts those Actions, through the GitHub API with a token that stays in
 // this browser. The model key is a secret on that repository; it never comes
@@ -411,7 +411,7 @@ function connectionRow() {
 function render() {
   if (!root) return;
   const kids = [
-    h('p', { class: 'xp-intro' }, 'Every morning a private GitHub Action pulls product-manager postings for your geographies, keeps the ones whose experience range contains yours, and ranks them against your résumé and site. The ten best are here. Pick one and it drafts the letter and looks for an address worth writing to.'),
+    h('p', { class: 'xp-intro' }, 'Once a day a private GitHub Action pulls product-manager postings for your geographies, keeps the ones whose experience range contains yours, and ranks them against your résumé and site. The ten best are here. Pick one and it drafts the letter and looks for an address worth writing to.'),
     connectionRow(),
   ];
   if (state.notice) kids.push(h('div', { class: 'alert alert-info show xp-alert', role: 'status' }, state.notice, state.runUrl && h('a', { href: safeUrl(state.runUrl), target: '_blank', rel: 'noopener' }, 'Open the run')));
@@ -432,7 +432,7 @@ function render() {
       h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: openSettings }, 'Settings'),
       h('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: Boolean(state.run), onclick: runNow }, state.run ? 'Searching…' : 'Run now')));
     if (!day) {
-      kids.push(h('p', { class: 'xp-muted' }, 'The search hasn’t run yet. It runs every morning at 7:00 IST; press Run now to start one.'));
+      kids.push(h('p', { class: 'xp-muted' }, 'The search hasn’t run yet. It is set to run once a day at 7:00 IST, though GitHub often starts it hours late; press Run now to start one.'));
     } else {
       const f = day.stats?.funnel || {};
       if (f.scoredBy !== 'model') kids.push(h('div', { class: 'alert alert-info show xp-alert' }, `This run was ranked by keywords, not by the model${f.scoreError ? ` (${f.scoreError})` : ''}. Treat the order as rough.`));
