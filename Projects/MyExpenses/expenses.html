@@ -564,6 +564,195 @@
             margin-bottom: 0.75rem;
         }
 
+        /* ─── Logs filters ─── */
+        .log-filters {
+            position: relative;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 1rem 0 0.5rem;
+        }
+
+        .log-filters[hidden],
+        .log-filter-cal[hidden],
+        .log-filter-summary[hidden] {
+            display: none;
+        }
+
+        .log-filter {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            max-width: 100%;
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            line-height: 1.4;
+            padding: 0.45rem 0.65rem;
+            border-radius: 5px;
+            border: 1px solid var(--input-border);
+            background: var(--input-bg);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: border-color 0.2s ease, color 0.2s ease;
+        }
+
+        .log-filter::after {
+            content: '';
+            flex-shrink: 0;
+            width: 0.35rem;
+            height: 0.35rem;
+            border: solid currentColor;
+            border-width: 0 1.5px 1.5px 0;
+            transform: translateY(-25%) rotate(45deg);
+            opacity: 0.6;
+        }
+
+        .log-filter:hover,
+        .log-filter:focus-within,
+        .log-filter:focus-visible,
+        .log-filter[aria-expanded="true"] {
+            border-color: var(--accent-color);
+            outline: none;
+        }
+
+        .log-filter.active {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .log-filter-text {
+            max-width: 11rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* The native select covers the pill invisibly, so the pill is as wide as
+           the current choice rather than the longest option. */
+        .log-filter select {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            font-size: 16px;
+            color: var(--text-color);
+            background: var(--input-bg);
+        }
+
+        .log-filter-cal {
+            position: absolute;
+            top: calc(100% - 0.1rem);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 50;
+            width: 18rem;
+            max-width: 100%;
+            padding: 0.75rem;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-color);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .log-cal-head,
+        .log-cal-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .log-cal-title {
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+        .log-filter-cal button,
+        .log-filter-summary button {
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            border: none;
+            background: none;
+            color: var(--text-color);
+            cursor: pointer;
+        }
+
+        .log-cal-nav {
+            width: 2.25rem;
+            height: 2.25rem;
+            border-radius: 5px;
+        }
+
+        .log-cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            row-gap: 2px;
+            margin: 0.35rem 0;
+            text-align: center;
+        }
+
+        .log-cal-dow {
+            font-size: 0.72rem;
+            color: var(--muted-color);
+            padding: 0.2rem 0;
+        }
+
+        .log-filter-cal .log-cal-day {
+            height: 2.2rem;
+            border-radius: 5px;
+        }
+
+        .log-cal-nav:hover,
+        .log-filter-cal .log-cal-day:hover {
+            background: var(--card-bg);
+        }
+
+        .log-filter-cal button:focus-visible,
+        .log-filter-summary button:focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: -2px;
+        }
+
+        .log-filter-cal .log-cal-day.today {
+            font-weight: 700;
+            color: var(--accent-color);
+        }
+
+        .log-filter-cal .log-cal-day.in-range {
+            background: rgba(37, 99, 235, 0.08);
+            border-radius: 0;
+        }
+
+        [data-theme="colorful"] .log-filter-cal .log-cal-day.in-range {
+            background: rgba(74, 222, 128, 0.12);
+        }
+
+        .log-filter-cal .log-cal-day.selected {
+            background: var(--accent-color);
+            color: var(--bg-color);
+            border-radius: 5px;
+        }
+
+        .log-cal-hint {
+            font-size: 0.72rem;
+            color: var(--muted-color);
+        }
+
+        .log-filter-cal .log-cal-clear,
+        .log-filter-summary button {
+            color: var(--accent-color);
+            padding: 0.25rem 0.4rem;
+        }
+
+        .log-filter-summary {
+            text-align: center;
+            font-size: 0.82rem;
+            color: var(--muted-color);
+        }
+
         /* ─── CSV Export ─── */
         .csv-grid {
             display: grid;
@@ -2942,6 +3131,24 @@
         <!-- ─── Logs section ─── -->
         <div id="section-logs" class="section-content active">
             <div id="goalsArea" class="goals-area"></div>
+            <div id="logFilters" class="log-filters" role="group" aria-label="Filter expenses" hidden>
+                <button type="button" class="log-filter" id="logFilterDate" aria-haspopup="dialog" aria-expanded="false" aria-controls="logFilterCal" onclick="toggleLogCalendar()"><span class="log-filter-text" id="logFilterDateText">Date</span></button>
+                <label class="log-filter" id="logFilterPaymentPill"><span class="log-filter-text" id="logFilterPaymentText" aria-hidden="true">Payment method</span><select id="logFilterPayment" aria-label="Payment method" onchange="setLogFilter('payment', this.value)"></select></label>
+                <label class="log-filter" id="logFilterCategoryPill"><span class="log-filter-text" id="logFilterCategoryText" aria-hidden="true">Category</span><select id="logFilterCategory" aria-label="Category" onchange="setLogFilter('category', this.value)"></select></label>
+                <div class="log-filter-cal" id="logFilterCal" role="dialog" aria-label="Choose dates" hidden>
+                    <div class="log-cal-head">
+                        <button type="button" class="log-cal-nav" onclick="moveLogCalendar(-1)" aria-label="Previous month">‹</button>
+                        <span class="log-cal-title" id="logCalTitle" aria-live="polite"></span>
+                        <button type="button" class="log-cal-nav" onclick="moveLogCalendar(1)" aria-label="Next month">›</button>
+                    </div>
+                    <div class="log-cal-grid" id="logCalGrid"></div>
+                    <div class="log-cal-foot">
+                        <span class="log-cal-hint" id="logCalHint"></span>
+                        <button type="button" class="log-cal-clear" onclick="clearLogDates()">Clear</button>
+                    </div>
+                </div>
+            </div>
+            <div id="logFilterSummary" class="log-filter-summary" hidden></div>
             <div id="recentList" class="recent-list"></div>
             <div id="csvExportSection"
                 style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--border-color);"></div>
@@ -3747,6 +3954,7 @@
 
             // No user
             currentUser = null; userProfile = null;
+            logFilters = emptyLogFilters();
             document.getElementById('loginScreen').style.display = 'flex';
             document.getElementById('mainApp').style.display = 'none';
             document.getElementById('onboardingScreen').style.display = 'none';
@@ -5610,8 +5818,159 @@ OTHER RULES:
         /* ═══════════════════════════════════════════════════
            LOGS — Render + CSV Export
            ═══════════════════════════════════════════════════ */
+        function emptyLogFilters() { return { from: '', to: '', payment: '', category: '' }; }
+        let logFilters = emptyLogFilters(); // from/to are inclusive local YYYY-MM-DD
+        let _logCalMonth = null;            // first day of the month on show
+        let _logCalPickingEnd = false;      // the next day picked completes a range
+
+        function localYmd(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function filterLogs(expenses, f) {
+            return expenses.filter(e => {
+                if (f.payment && e.paymentMethod !== f.payment) return false;
+                if (f.category && e.category !== f.category) return false;
+                if (f.from) {
+                    const day = localYmd(e.date instanceof Date ? e.date : new Date(e.date));
+                    if (day < f.from || day > f.to) return false;
+                }
+                return true;
+            });
+        }
+
+        function logDateLabel(from, to) {
+            if (!from) return 'Date';
+            const thisYear = String(new Date().getFullYear());
+            const sameYear = from.slice(0, 4) === thisYear && to.slice(0, 4) === thisYear;
+            const fmt = ymd => {
+                const [y, m, d] = ymd.split('-').map(Number);
+                const month = new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' });
+                return `${d} ${month}${sameYear ? '' : ' ' + y}`;
+            };
+            return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
+        }
+
+        function renderLogFilters() {
+            document.getElementById('logFilters').hidden = allExpenses.length === 0;
+            if (allExpenses.length === 0) closeLogCalendar();
+
+            [['payment', 'paymentMethod', 'logFilterPayment', 'Payment method', 'All payment methods'],
+             ['category', 'category', 'logFilterCategory', 'Category', 'All categories']].forEach(([key, field, id, name, all]) => {
+                const values = [...new Set(allExpenses.map(e => e[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+                // The last expense with this value was edited or deleted.
+                if (!values.includes(logFilters[key])) logFilters[key] = '';
+                const select = document.getElementById(id);
+                select.innerHTML = `<option value="">${all}</option>` + values.map(v => `<option value="${escAttr(v)}">${esc(v)}</option>`).join('');
+                select.value = logFilters[key];
+                document.getElementById(id + 'Text').textContent = logFilters[key] || name;
+                document.getElementById(id + 'Pill').classList.toggle('active', !!logFilters[key]);
+            });
+
+            document.getElementById('logFilterDateText').textContent = logDateLabel(logFilters.from, logFilters.to);
+            document.getElementById('logFilterDate').classList.toggle('active', !!logFilters.from);
+        }
+
+        function renderLogFilterSummary(shown, filtering) {
+            const el = document.getElementById('logFilterSummary');
+            el.hidden = !filtering;
+            if (!filtering) { el.innerHTML = ''; return; }
+            const total = shown.reduce((s, e) => s + e.amount, 0);
+            el.innerHTML = `${shown.length} expense${shown.length === 1 ? '' : 's'} · ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })} <button type="button" onclick="clearLogFilters()">Clear filters</button>`;
+        }
+
+        function setLogFilter(key, value) {
+            logFilters[key] = value;
+            renderRecent();
+        }
+
+        function clearLogFilters() {
+            logFilters = emptyLogFilters();
+            closeLogCalendar();
+            renderRecent();
+        }
+
+        function toggleLogCalendar() {
+            const cal = document.getElementById('logFilterCal');
+            if (!cal.hidden) { closeLogCalendar(); return; }
+            const [y, m] = (logFilters.to || localYmd(new Date())).split('-').map(Number);
+            _logCalMonth = new Date(y, m - 1, 1);
+            _logCalPickingEnd = false;
+            cal.hidden = false;
+            document.getElementById('logFilterDate').setAttribute('aria-expanded', 'true');
+            renderLogCalendar();
+        }
+
+        function closeLogCalendar() {
+            document.getElementById('logFilterCal').hidden = true;
+            document.getElementById('logFilterDate').setAttribute('aria-expanded', 'false');
+        }
+
+        function moveLogCalendar(step) {
+            _logCalMonth = new Date(_logCalMonth.getFullYear(), _logCalMonth.getMonth() + step, 1);
+            renderLogCalendar();
+        }
+
+        function renderLogCalendar() {
+            const y = _logCalMonth.getFullYear(), m = _logCalMonth.getMonth();
+            const { from, to } = logFilters;
+            const today = localYmd(new Date());
+            let html = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => `<span class="log-cal-dow">${d}</span>`).join('');
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            for (let d = 1; d <= daysInMonth; d++) {
+                const ymd = localYmd(new Date(y, m, d));
+                const picked = !!from && (ymd === from || ymd === to);
+                const cls = ['log-cal-day'];
+                if (ymd === today) cls.push('today');
+                if (picked) cls.push('selected');
+                else if (from && ymd > from && ymd < to) cls.push('in-range');
+                const offset = d === 1 ? ` style="grid-column-start:${_logCalMonth.getDay() + 1}"` : '';
+                const label = new Date(y, m, d).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+                html += `<button type="button" class="${cls.join(' ')}" data-day="${ymd}" aria-label="${label}" aria-pressed="${picked}"${offset} onclick="pickLogDay('${ymd}')">${d}</button>`;
+            }
+            document.getElementById('logCalGrid').innerHTML = html;
+            document.getElementById('logCalTitle').textContent = _logCalMonth.toLocaleString('en', { month: 'long', year: 'numeric' });
+            document.getElementById('logCalHint').textContent = _logCalPickingEnd ? 'Pick an end day for a range' : 'Pick a day';
+        }
+
+        // First pick filters to that one day; a second pick stretches it to a range.
+        function pickLogDay(ymd) {
+            if (_logCalPickingEnd) {
+                const [from, to] = [logFilters.from, ymd].sort();
+                logFilters.from = from;
+                logFilters.to = to;
+                _logCalPickingEnd = false;
+                closeLogCalendar();
+                document.getElementById('logFilterDate').focus();
+            } else {
+                logFilters.from = logFilters.to = ymd;
+                _logCalPickingEnd = true;
+                renderLogCalendar();
+                const day = document.querySelector(`#logCalGrid [data-day="${ymd}"]`);
+                if (day) day.focus();
+            }
+            renderRecent();
+        }
+
+        function clearLogDates() {
+            logFilters.from = logFilters.to = '';
+            closeLogCalendar();
+            renderRecent();
+        }
+
+        // composedPath, not contains(): picking a day re-renders the grid, so the
+        // clicked button has already left the page by the time this runs.
+        document.addEventListener('click', e => {
+            const inside = e.composedPath().some(n => n.id === 'logFilterCal' || n.id === 'logFilterDate');
+            if (!inside && !document.getElementById('logFilterCal').hidden) closeLogCalendar();
+        });
+
         function renderRecent() {
             const container = document.getElementById('recentList');
+            renderLogFilters();
+            const filtering = !!(logFilters.from || logFilters.payment || logFilters.category);
+            const shown = filterLogs(allExpenses, logFilters);
+            renderLogFilterSummary(shown, filtering && allExpenses.length > 0);
 
             if (allExpenses.length === 0) {
                 container.innerHTML = '<div class="empty-state"><div class="icon">📭</div><p>No expenses recorded yet</p></div>';
@@ -5626,7 +5985,7 @@ OTHER RULES:
 
             const dateGroups = {};
             const dateOrder = [];
-            allExpenses.forEach(e => {
+            shown.forEach(e => {
                 const d = e.date instanceof Date ? e.date : new Date(e.date);
                 const key = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
                 if (!dateGroups[key]) {
@@ -5666,7 +6025,7 @@ OTHER RULES:
                 group.expenses.forEach(e => { html += renderItem(e); });
             }
 
-            container.innerHTML = html || '<div class="empty-state"><div class="icon">📭</div><p>No expenses recorded yet</p></div>';
+            container.innerHTML = html || '<div class="empty-state"><p>No expenses match these filters</p></div>';
             renderCSVExport();
         }
 
@@ -6930,6 +7289,7 @@ Rules:
                 document.getElementById('expName').focus();
             }
             if (e.key === 'Escape') {
+                closeLogCalendar();
                 closeProfileSheet();
                 closeEditModal();
                 closeGoalRiskModal();
