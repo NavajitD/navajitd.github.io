@@ -783,13 +783,19 @@ function setPmFormFields({ type = 'Credit card', name = '', statementDay = '', d
     updatePmFormType();
 }
 
+// Focuses a field once its form has appeared, unless the user got to another one first.
+function focusSoon(id) {
+    const before = document.activeElement;
+    setTimeout(() => { if (document.activeElement === before) document.getElementById(id).focus(); }, 80);
+}
+
 function openPaymentMethodForm() {
     _pmEditingCard = null;
     document.getElementById('pmFormTitle').textContent = 'New payment method';
     setPmFormFields();
     document.getElementById('pmForm').style.display = 'block';
     document.getElementById('profileAddPmBtn').style.display = 'none';
-    setTimeout(() => document.getElementById('pmName').focus(), 50);
+    focusSoon('pmName');
 }
 
 function editProfileCard(i) {
@@ -801,7 +807,7 @@ function editProfileCard(i) {
     setPmFormFields({ type: 'Credit card', name, statementDay: d.statementDay, dueDay: d.dueDay, last4: d.last4, locked: true });
     document.getElementById('pmForm').style.display = 'block';
     document.getElementById('profileAddPmBtn').style.display = 'none';
-    setTimeout(() => document.getElementById('pmStatementDay').focus(), 50);
+    focusSoon('pmStatementDay');
 }
 
 function closePaymentMethodForm() {
@@ -1295,7 +1301,7 @@ function addExpense() {
     // The ID is made here, so an edit or delete can target the expense before
     // it has reached the server.
     const docRef = getCollection().doc();
-    allExpenses.push({ ...expense, id: docRef.id, timestamp: new Date() });
+    allExpenses.unshift({ ...expense, id: docRef.id, timestamp: new Date() }); // first: the newest wins a tie
     expensesChanged();
     syncInBackground(docRef.set({ ...expense, timestamp: firebase.firestore.FieldValue.serverTimestamp() }));
 
@@ -1304,7 +1310,7 @@ function addExpense() {
         toast('Saved! Next expense…', 'success');
         fillForm(_formQueue.shift());
         updateQueueUI();
-        setTimeout(() => document.getElementById('expName').focus(), 80);
+        focusSoon('expName');
     } else {
         toast(_formQueueTotal > 1 ? 'All expenses saved!' : 'Expense added!', 'success');
         closeFormSheet();
@@ -1528,7 +1534,7 @@ function selectCardRadio(name) {
 function openFormSheet() {
     document.getElementById('expenseSheet').classList.add('show');
     document.body.style.overflow = 'hidden';
-    setTimeout(() => document.getElementById('expName').focus(), 80);
+    focusSoon('expName');
 }
 
 // Closing it midway drops the expenses still queued.
@@ -1612,7 +1618,7 @@ function setMicStatus(msg) {
 /* ── Paste sheet ── */
 function openPasteZone() {
     document.getElementById('pasteSheet').classList.add('show');
-    setTimeout(() => document.getElementById('pasteInput').focus(), 100);
+    focusSoon('pasteInput');
 }
 
 function closePasteZone() {
