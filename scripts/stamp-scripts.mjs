@@ -1,5 +1,5 @@
-// Stamps ?v=<content hash> on the site's own module scripts wherever a page
-// or another module loads them, so a browser never mixes a fresh page with a
+// Stamps ?v=<content hash> on the site's own scripts and app styles wherever a
+// page or another module loads them, so a browser never mixes a fresh page with a
 // stale copy of a script after a deploy (GitHub Pages caches for 10 minutes).
 //
 //   node scripts/stamp-scripts.mjs           update the stamps
@@ -8,7 +8,8 @@
 // Inner files come first: admin-experience.js imports scripts/experience.js
 // and admin-blog.js imports blog-core.js, and admin.html loads both editors.
 // blog-post.html loads blog-core.js (the static post pages built from it at
-// deploy time load no module at all).
+// deploy time load no module at all). The two apps' service workers treat a
+// stamped file as unchangeable, so an unstamped edit would never reach a phone.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -24,6 +25,13 @@ export const LINKS = [
   { file: 'admin.html', target: 'admin-blog.js' },
   { file: 'admin.html', target: 'admin-jobs.js' },
   { file: 'blog-post.html', target: 'blog-core.js' },
+  { file: 'Projects/MyExpenses/expenses.html', target: 'Projects/MyExpenses/expenses.css' },
+  { file: 'Projects/MyExpenses/expenses.html', target: 'Projects/shared/kit.js' },
+  { file: 'Projects/MyExpenses/expenses.html', target: 'Projects/MyExpenses/expenses.js' },
+  { file: 'Projects/HealThee/health.html', target: 'Projects/HealThee/health.css' },
+  { file: 'Projects/HealThee/health.html', target: 'Projects/HealThee/loader.js' },
+  { file: 'Projects/HealThee/health.html', target: 'Projects/shared/kit.js' },
+  { file: 'Projects/HealThee/health.html', target: 'Projects/HealThee/health.js' },
 ];
 
 export const versionOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 8);

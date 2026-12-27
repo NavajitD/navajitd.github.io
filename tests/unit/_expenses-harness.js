@@ -1,15 +1,15 @@
-// Test harness for Projects/MyExpenses/expenses.html.
+// Test harness for the MyExpenses app.
 //
-// MyExpenses ships as one monolithic HTML file with all logic in a single
-// classic <script>. There is no ES module to import (unlike HealThee), so to
-// unit-test the REAL shipped code we:
-//   1. read expenses.html and extract the inline script body,
+// Its logic is two classic scripts, shared/kit.js and expenses.js, that a page
+// loads one after the other. There is no ES module to import (unlike HealThee's
+// gamification), so to unit-test the REAL shipped code we:
+//   1. read both files and join them in the order the page loads them,
 //   2. append a tiny test-seam epilogue that — being in the same script scope —
 //      can read/write the top-level `let` state (allExpenses, userProfile, …)
-//      that closures capture but that is otherwise unreachable from outside,
+//      that is otherwise unreachable from outside,
 //   3. run it in a node:vm context with stubbed browser globals.
 //
-// The functions under test are the genuine ones from the file (no copies), so
+// The functions under test are the genuine ones from the files (no copies), so
 // these tests fail if the shipped logic changes — which is the point.
 
 import { readFileSync } from 'node:fs';
@@ -17,24 +17,16 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 
-const HTML_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..', '..', 'Projects', 'MyExpenses', 'expenses.html'
-);
+const PROJECTS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'Projects');
+const APP_SOURCE = ['shared/kit.js', 'MyExpenses/expenses.js']
+  .map(file => readFileSync(join(PROJECTS, file), 'utf8')).join('\n');
 
 // Values created by literals inside the vm belong to the sandbox realm, so
 // their prototypes differ from the host's and node:assert/strict deepEqual
 // rejects them. Round-trip through JSON to re-home plain data in this realm.
 export const plain = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
-function extractInlineScript(html) {
-  const re = /<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi;
-  let m, best = '';
-  while ((m = re.exec(html))) if (m[1].length > best.length) best = m[1];
-  return best;
-}
-
-// Appended to the extracted script. Same lexical scope ⇒ these closures can
+// Appended to the app's script. Same lexical scope ⇒ these closures can
 // reach the module-level bindings. Wrapped in try/catch so a failure here never
 // masks the rest of the load.
 const EPILOGUE = `
@@ -84,15 +76,14 @@ function makeEl(id) {
 }
 
 /**
- * Build a fresh, isolated sandbox with the real expenses.html script loaded.
+ * Build a fresh, isolated sandbox with the real MyExpenses scripts loaded.
  * Returns { ctx, t, localStorage, getById, loadError } where:
  *   - ctx     : the vm global; every top-level function is a property here
  *   - t       : the __test seam for reading/writing module state
  *   - getById : grab a stub DOM element by id (same instance the code sees)
  */
 export function createApp({ captureTimers = false } = {}) {
-  const html = readFileSync(HTML_PATH, 'utf8');
-  const scriptBody = extractInlineScript(html) + EPILOGUE;
+  const scriptBody = APP_SOURCE + EPILOGUE;
 
   const timers = [];
   const store = new Map();
@@ -213,7 +204,7 @@ export function createApp({ captureTimers = false } = {}) {
   vm.createContext(sandbox);
   let loadError = null;
   try {
-    vm.runInContext(scriptBody, sandbox, { filename: 'expenses-inline.js' });
+    vm.runInContext(scriptBody, sandbox, { filename: 'myexpenses.js' });
   } catch (e) {
     loadError = e;
   }
