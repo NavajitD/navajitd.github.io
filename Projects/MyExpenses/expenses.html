@@ -16,14 +16,14 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Expenses">
 
-    <link rel="stylesheet" href="/Projects/MyExpenses/expenses.css?v=730f1a44">
+    <link rel="stylesheet" href="/Projects/MyExpenses/expenses.css?v=f3a0d3da">
 
     <!-- Deferred, so they download alongside the page and run in this order. -->
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-    <script defer src="/Projects/shared/kit.js?v=cb277717"></script>
-    <script defer src="/Projects/MyExpenses/expenses.js?v=6c705f5b"></script>
+    <script defer src="/Projects/shared/kit.js?v=b364a6ed"></script>
+    <script defer src="/Projects/MyExpenses/expenses.js?v=68283c6b"></script>
 </head>
 
 <body>
@@ -238,7 +238,7 @@
                 </div>
                 <div class="form-group" style="grid-column:1/-1;">
                     <div class="shared-row">
-                        <input type="checkbox" id="editExpShared" onchange="toggleEditShared()">
+                        <input type="checkbox" id="editExpShared" onchange="toggleShared('edit')">
                         <label for="editExpShared" style="text-transform:none;font-size:0.85rem;cursor:pointer;">Shared
                             expense</label>
                     </div>
@@ -246,7 +246,7 @@
                         <div class="form-group">
                             <label for="editSplitCount">Split Between</label>
                             <input type="number" id="editSplitCount" value="2" min="1" step="1"
-                                oninput="updateEditSplit()">
+                                oninput="updateSplit('edit')">
                         </div>
                         <div class="form-group">
                             <label for="editSplitAmount">Your Share (₹)</label>
@@ -271,8 +271,8 @@
     </div>
 
     <!-- ─── PERMISSION MODAL ─── -->
-    <div class="perm-modal-overlay" id="permModal" style="display:none" onclick="closePermModal()">
-        <div class="perm-modal" onclick="event.stopPropagation()">
+    <div class="perm-modal-overlay" id="permModal" style="display:none">
+        <div class="perm-modal">
             <h4 id="permModalTitle">Permission required</h4>
             <p id="permModalBody"></p>
             <div class="perm-modal-btns">
@@ -283,7 +283,7 @@
     </div>
 
     <!-- ─── PASTE SHEET ─── -->
-    <div class="sheet-overlay" id="pasteSheet" onclick="handlePasteSheetClick(event)">
+    <div class="sheet-overlay" id="pasteSheet">
         <div class="sheet-panel">
             <div class="sheet-handle"></div>
             <div class="sheet-header">
@@ -297,11 +297,11 @@
     </div>
 
     <!-- ─── EXPENSE FORM SHEET ─── -->
-    <div class="sheet-overlay" id="expenseSheet" onclick="handleSheetOverlayClick(event)">
+    <div class="sheet-overlay" id="expenseSheet">
         <div class="sheet-panel" id="expenseSheetPanel">
             <div class="sheet-handle"></div>
             <div class="sheet-header">
-                <h3>Add Expense</h3>
+                <h3 id="expenseSheetTitle">Add Expense</h3>
                 <button class="sheet-close" onclick="closeFormSheet()">✕</button>
             </div>
             <div class="form-grid">
@@ -359,7 +359,7 @@
     </div>
 
     <!-- ─── PROFILE SHEET ─── -->
-    <div class="sheet-overlay" id="profileSheet" onclick="handleProfileSheetClick(event)">
+    <div class="sheet-overlay" id="profileSheet">
         <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="profileSheetTitle">
             <div class="sheet-handle"></div>
             <div class="sheet-header">
@@ -454,8 +454,8 @@
 
         <!-- ─── Section tabs ─── -->
         <nav class="section-nav">
-            <button class="section-btn active" onclick="switchSection('logs')">Logs</button>
-            <button class="section-btn" onclick="switchSection('analytics')">Analytics</button>
+            <button class="section-btn active" data-section="logs" onclick="switchSection('logs')">Logs</button>
+            <button class="section-btn" data-section="analytics" onclick="switchSection('analytics')">Analytics</button>
         </nav>
 
         <!-- ─── Logs section ─── -->
@@ -497,9 +497,9 @@
                 </div>
                 <div class="metrics-row" id="metricsRow"></div>
                 <div class="sub-tabs">
-                    <button class="sub-tab-btn active" onclick="switchSubTab('categories')">Categories</button>
-                    <button class="sub-tab-btn" onclick="switchSubTab('payments')">Payments</button>
-                    <button class="sub-tab-btn" onclick="switchSubTab('themes')">Themes</button>
+                    <button class="sub-tab-btn active" data-panel="categories" onclick="switchSubTab('categories')">Categories</button>
+                    <button class="sub-tab-btn" data-panel="payments" onclick="switchSubTab('payments')">Payments</button>
+                    <button class="sub-tab-btn" data-panel="themes" onclick="switchSubTab('themes')">Themes</button>
                 </div>
                 <div id="panel-categories" class="chart-panel active">
                     <div id="categoryTable"></div>

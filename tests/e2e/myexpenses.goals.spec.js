@@ -16,7 +16,7 @@ async function withSpend(page, spend) {
     currentUser = { uid: 'e2e-goals', displayName: 'Goals', email: 'g@example.com', photoURL: '' };
     userProfile = { categories: ['Groceries', 'Eating out', 'Rent/Maintenance'], paymentMethods: ['Cash'], categoryGoals: {}, learnedKeywords: {} };
     window.__goalWrites = 0;
-    window.persistCategoryGoals = () => { window.__goalWrites++; };
+    window.saveProfileFieldSoon = field => { if (field === 'categoryGoals') window.__goalWrites++; };
     allExpenses = [];
     for (const [cat, months] of Object.entries(spend))
       for (const [ym, amt] of Object.entries(months)) {

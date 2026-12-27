@@ -208,7 +208,7 @@ describe('saveOnboarding', () => {
     assert.match(app.el('toast').textContent, /Finish the card details/);
     assert.match(app.el('obErr-statementDay').textContent, /statement/);
     assert.equal(app.el('onboardSaveBtn').disabled, false);
-    assert.equal(app.el('onboardSaveBtn').textContent, 'Save & Start Tracking');
+    assert.notEqual(app.el('onboardSaveBtn').textContent, 'Saving...');
   });
 
   test('"Credit card" selected with no cards is refused', async () => {

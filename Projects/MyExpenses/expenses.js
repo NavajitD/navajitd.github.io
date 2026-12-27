@@ -1,50 +1,46 @@
+/* MyExpenses. Loaded after shared/kit.js, which has esc, localYmd, toast, the AI
+   call, dictation, sign-in and account deletion. */
+
 /* ═══════════════════════════════════════════════════
-   CONFIG
+   FIREBASE + OFFLINE WRITES
    ═══════════════════════════════════════════════════ */
-const firebaseConfig = {
+const { auth, db } = startFirebase({
     apiKey: "AIzaSyDWK-pRnYW1uYS2IfqfW-H9lNNzB-UZlFc",
     authDomain: "expense-tracker-navajitd.firebaseapp.com",
     projectId: "expense-tracker-navajitd",
     storageBucket: "expense-tracker-navajitd.firebasestorage.app",
     messagingSenderId: "417980148545",
     appId: "1:417980148545:web:b8a7a0bdb59905a8098fc0"
-};
-
-const EXPENSES_LLM_URL = "https://us-central1-numo-3984a.cloudfunctions.net/healtheeLLM";
-
-firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
-
-// Offline support: cached reads + queued writes that replay on reconnect.
-// Must be called before any Firestore op. synchronizeTabs lets multiple
-// open tabs share the same offline cache.
-db.enablePersistence({ synchronizeTabs: true }).catch(err => {
-    // 'failed-precondition' = multiple tabs without sync support;
-    // 'unimplemented' = browser doesn't support IndexedDB (e.g. private Firefox).
-    console.warn('[Offline] Firestore persistence disabled:', err && err.code);
 });
+const MAX_USERS = 15;
 
-// Track writes initiated while offline so we can report a meaningful
-// count when the tab reconnects.
-let _offlineWriteCount = 0;
+// Offline, a Firestore write is queued and its promise stays pending until the
+// network is back. So update the screen first and never await a write: it would
+// leave the button that started it stuck.
+let _offlineWriteCount = 0; // reported when the tab reconnects
 function noteWrite() {
     if (!navigator.onLine) _offlineWriteCount++;
 }
 
-window.addEventListener('offline', () => {
-    toast("You're offline — changes will save and sync later", '');
-});
+function syncInBackground(write, failMsg = 'Sync failed') {
+    noteWrite();
+    write.catch(err => {
+        toast(`${failMsg}: ${err.message}`, 'error');
+        console.error(err);
+    });
+}
+
+window.addEventListener('offline', () => toast("You're offline — changes will save and sync later"));
 
 window.addEventListener('online', async () => {
     if (_offlineWriteCount === 0) return;
     const n = _offlineWriteCount;
+    _offlineWriteCount = 0;
     toast(`Back online — syncing ${n} change${n === 1 ? '' : 's'}`, 'success');
     try {
         await db.waitForPendingWrites();
         toast('All changes synced', 'success');
-    } catch { /* ignore */ }
-    _offlineWriteCount = 0;
+    } catch { /* signed out meanwhile */ }
 });
 
 /* ═══════════════════════════════════════════════════
@@ -52,28 +48,46 @@ window.addEventListener('online', async () => {
    ═══════════════════════════════════════════════════ */
 let currentUser = null;
 let userProfile = null;
-let allExpenses = [];
-let chartInstances = {};
-let currentTrendView = 'weekly';
-let chartjsLoaded = false;
-let chartjsLoading = false;
+let allExpenses = [];         // newest first; every `date` is a Date (see loadExpenses)
 let chatHistory = [];
 let editingExpenseId = null;
-let authRedirectPending = false;
 
-const LEARN_THRESHOLD = 2;
-let effectiveCategoryKeywords = {};
-let lastAutoSuggestedCategory = null;
-let saveLearnedKeywordsTimer = null;
+/* ═══════════════════════════════════════════════════
+   FORMATTING + SUMS
+   ═══════════════════════════════════════════════════ */
+// Formatters are built once: making one is the slow part of toLocaleString().
+const INR_WHOLE = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const INR_EXACT = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtInt = n => INR_WHOLE.format(Math.round(n));
+const rupees = n => '₹' + INR_EXACT.format(n);
+
+const DAY_MONTH = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const MONTH = new Intl.DateTimeFormat('en', { month: 'long' });
+const MONTH_YEAR = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' });
+const monthName = monthIdx => MONTH.format(new Date(2000, monthIdx, 1));
+const parseYmd = ymd => new Date(ymd + 'T00:00:00');
+
+const totalOf = expenses => expenses.reduce((sum, e) => sum + e.amount, 0);
+
+// [[key, total], …], biggest first.
+function totalsBy(expenses, keyOf) {
+    const totals = new Map();
+    for (const e of expenses) totals.set(keyOf(e), (totals.get(keyOf(e)) || 0) + e.amount);
+    return [...totals].sort((a, b) => b[1] - a[1]);
+}
+const byCategory = e => e.category;
+const byTheme = e => getTheme(e.category);
+const byPayment = e => e.paymentMethod;
 
 /* ═══════════════════════════════════════════════════
    VERNACULAR — Bengali / Hindi support
    ═══════════════════════════════════════════════════ */
 
 const VOICE_LANGS = [
-    { code: 'en-IN', label: 'EN' },
-    { code: 'hi-IN', label: 'हि' },
-    { code: 'bn-IN', label: 'বা' }
+    { code: 'en-IN', label: 'EN', name: 'English' },
+    { code: 'hi-IN', label: 'हि', name: 'Hindi' },
+    { code: 'bn-IN', label: 'বা', name: 'Bengali' }
 ];
 let currentVoiceLangIdx = 0;
 
@@ -82,21 +96,31 @@ function cycleLang() {
     document.getElementById('langToggle').textContent = VOICE_LANGS[currentVoiceLangIdx].label;
 }
 
+function countScripts(text) {
+    const count = re => (text.match(re) || []).length;
+    return { bengali: count(/[\u0980-\u09FF]/g), hindi: count(/[\u0900-\u097F]/g), english: count(/[a-zA-Z]/g) };
+}
+
 function detectLanguageWithConfidence(text) {
-    const bengaliChars = (text.match(/[\u0980-\u09FF]/g) || []).length;
-    const hindiChars = (text.match(/[\u0900-\u097F]/g) || []).length;
-    const englishChars = (text.match(/[a-zA-Z]/g) || []).length;
-    const indicChars = bengaliChars + hindiChars;
-    const totalLangChars = indicChars + englishChars;
-    if (totalLangChars === 0) return { lang: 'english', confidence: 0.5 };
-    const indicRatio = indicChars / totalLangChars;
+    const details = countScripts(text);
+    const indic = details.bengali + details.hindi;
+    const letters = indic + details.english;
+    if (letters === 0) return { lang: 'english', confidence: 0.5 };
+    const indicRatio = indic / letters;
     return {
         lang: indicRatio >= 0.3 ? 'indic' : 'english',
         confidence: Math.max(indicRatio, 1 - indicRatio),
-        details: { bengali: bengaliChars, hindi: hindiChars, english: englishChars }
+        details
     };
 }
 
+// The language the advisor should answer `text` in.
+function replyLanguage(text) {
+    const { bengali, hindi, english } = countScripts(text);
+    if (bengali > 0 && bengali >= hindi && bengali >= english * 0.3) return 'Bengali';
+    if (hindi > 0 && hindi >= english * 0.3) return 'Hindi';
+    return 'English';
+}
 
 const DEFAULT_PAYMENTS = ['Cred UPI', 'Credit card', 'GPay UPI', 'Pine Perks', 'Cash', 'Debit card', 'Net Banking'];
 const DEFAULT_CATEGORIES = [
@@ -111,13 +135,10 @@ const DEFAULT_THEMES = {
     'Incidentals': ['Education', 'Gift', 'Investment', 'Flights', 'Clothes', 'Miscellaneous']
 };
 
-function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
-// For values inside double-quoted attributes (esc() leaves quotes alone).
-function escAttr(s) { return esc(s).replace(/"/g, '&quot;'); }
+const getThemes = () => userProfile?.themes || DEFAULT_THEMES;
 
 function getTheme(category) {
-    const themes = window._profileThemes || DEFAULT_THEMES;
-    for (const [theme, cats] of Object.entries(themes)) {
+    for (const [theme, cats] of Object.entries(getThemes())) {
         if (cats.includes(category)) return theme;
     }
     return 'Other';
@@ -128,6 +149,7 @@ function getTheme(category) {
    Profile shape: creditCards: ['Sapphiro', …] (names, unchanged)
                   cardDetails: [{ name, statementDay, dueDay, last4 }]
    A card without details keeps the legacy 25th-to-25th cycle.
+   An expense on a card has paymentMethod 'CC - <name>'.
    ═══════════════════════════════════════════════════ */
 const LEGACY_CARD_NAMES = ['Sapphiro', 'Neucard'];
 const PAYMENT_METHOD_TYPES = ['Credit card', 'UPI', 'Debit card', 'Net banking', 'Cash', 'Wallet', 'Other'];
@@ -143,6 +165,11 @@ function getCardDetails(name, profile = userProfile) {
     if (!name || !profile || !Array.isArray(profile.cardDetails)) return null;
     const n = String(name).trim().toLowerCase();
     return profile.cardDetails.find(c => c && String(c.name).toLowerCase() === n) || null;
+}
+
+// The card in 'CC - <name>', or null for any other payment method.
+function cardOf(paymentMethod) {
+    return /^cc\s*-\s*(.+)$/i.exec(paymentMethod || '')?.[1].trim() || null;
 }
 
 function isValidDayOfMonth(v) {
@@ -321,17 +348,10 @@ function getBillingCycle(dateObj, cardName, profile = userProfile) {
         return `${formatMonthDay(start)} - ${formatMonthDay(end)}`;
     }
     // Legacy cycle for cards without a statement day (kept as-is).
-    const day = dateObj.getDate();
-    let s, e;
-    if (day < 16) {
-        s = new Date(dateObj.getFullYear(), dateObj.getMonth() - 1, 25);
-        e = new Date(dateObj.getFullYear(), dateObj.getMonth(), 25);
-    } else {
-        s = new Date(dateObj.getFullYear(), dateObj.getMonth(), 25);
-        e = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 25);
-    }
-    const fmt = d => d.toLocaleString('en', { month: 'short' });
-    return `${fmt(s)} 25 - ${fmt(e)} 25`;
+    const startMonth = dateObj.getMonth() - (dateObj.getDate() < 16 ? 1 : 0);
+    const start = new Date(dateObj.getFullYear(), startMonth, 25);
+    const end = new Date(dateObj.getFullYear(), startMonth + 1, 25);
+    return `${formatMonthDay(start)} - ${formatMonthDay(end)}`;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -380,6 +400,9 @@ function keywordRegex(kw) {
     return re;
 }
 
+const LEARN_THRESHOLD = 2; // corrections before a word counts as a keyword
+let effectiveCategoryKeywords = {};
+
 function autoCategory(name) {
     const lower = name.toLowerCase();
     for (const [cat, kws] of Object.entries(effectiveCategoryKeywords)) {
@@ -389,55 +412,45 @@ function autoCategory(name) {
 }
 
 function rebuildEffectiveKeywords() {
-    effectiveCategoryKeywords = {};
-    for (const [cat, kws] of Object.entries(CATEGORY_KEYWORDS)) {
-        effectiveCategoryKeywords[cat] = [...kws];
-    }
-    if (!userProfile?.learnedKeywords) return;
-    for (const [word, catCounts] of Object.entries(userProfile.learnedKeywords)) {
+    effectiveCategoryKeywords = Object.fromEntries(Object.entries(CATEGORY_KEYWORDS).map(([cat, kws]) => [cat, [...kws]]));
+    for (const [word, catCounts] of Object.entries(userProfile?.learnedKeywords || {})) {
         for (const [cat, count] of Object.entries(catCounts)) {
-            if (count >= LEARN_THRESHOLD) {
-                if (!effectiveCategoryKeywords[cat]) effectiveCategoryKeywords[cat] = [];
-                if (!effectiveCategoryKeywords[cat].includes(word))
-                    effectiveCategoryKeywords[cat].push(word);
-            }
+            if (count < LEARN_THRESHOLD) continue;
+            const kws = effectiveCategoryKeywords[cat] ??= [];
+            if (!kws.includes(word)) kws.push(word);
         }
     }
 }
 
+const STOP_WORDS = new Set(['at', 'for', 'the', 'a', 'an', 'in', 'on', 'of', 'to', 'and', 'or', 'from', 'with', 'by', 'my', 'is', 'was', 'it']);
 function extractKeywords(name) {
-    const STOP_WORDS = new Set(['at', 'for', 'the', 'a', 'an', 'in', 'on', 'of', 'to', 'and', 'or', 'from', 'with', 'by', 'my', 'is', 'was', 'it']);
     return name.toLowerCase().split(/\s+/)
         .filter(w => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
 }
 
 function logManualCategory(expenseName, chosenCategory) {
     if (!userProfile || !chosenCategory) return;
-    if (!userProfile.learnedKeywords) userProfile.learnedKeywords = {};
-    const learned = userProfile.learnedKeywords;
     const words = extractKeywords(expenseName);
     if (words.length === 0) return;
+    const learned = userProfile.learnedKeywords ??= {};
     for (const word of words) {
-        if (!learned[word]) learned[word] = {};
-        learned[word][chosenCategory] = (learned[word][chosenCategory] || 0) + 1;
+        const counts = learned[word] ??= {};
+        counts[chosenCategory] = (counts[chosenCategory] || 0) + 1;
     }
     rebuildEffectiveKeywords();
-    saveLearnedKeywords();
+    saveProfileFieldSoon('learnedKeywords');
 }
 
-function saveLearnedKeywords() {
-    clearTimeout(saveLearnedKeywordsTimer);
-    saveLearnedKeywordsTimer = setTimeout(async () => {
+// Saves one field of users/{uid} shortly after its last change.
+const _fieldSaveTimers = {};
+function saveProfileFieldSoon(field) {
+    clearTimeout(_fieldSaveTimers[field]);
+    _fieldSaveTimers[field] = setTimeout(() => {
         if (!currentUser || !userProfile) return;
-        try {
-            noteWrite();
-            await db.collection('users').doc(currentUser.uid).update({
-                learnedKeywords: userProfile.learnedKeywords || {}
-            });
-        } catch (err) {
-            console.warn('[LearnedKeywords] Firestore save failed:', err.message);
-        }
-    }, 500);
+        noteWrite();
+        persistProfileUpdate({ [field]: userProfile[field] || {} })
+            .catch(err => console.warn(`[Profile] ${field} not saved:`, err.message));
+    }, 400);
 }
 
 /* ═══════════════════════════════════════════════════
@@ -458,6 +471,14 @@ const RAG_CONFIG = {
     recencyHalfLifeDays: 120,   // decay old examples
     correctionBoost: 1.3,       // user-edited docs weigh more
 };
+
+const ageWeight = (date, now) => date ? Math.exp(-Math.max(0, (now - date.getTime()) / 86400000) / RAG_CONFIG.recencyHalfLifeDays) : 1;
+
+function countTokens(tokens) {
+    const counts = new Map();
+    for (const t of tokens) counts.set(t, (counts.get(t) || 0) + 1);
+    return counts;
+}
 
 let _ragIndex = null;
 // Per-category payment frequency, recency-decayed. Built in the same pass as
@@ -486,14 +507,12 @@ function buildRagIndex() {
     const df = new Map();
     const payStats = {};
     const now = Date.now();
-    const halfLife = RAG_CONFIG.recencyHalfLifeDays;
     for (const e of allExpenses) {
         if (!e.expenseName || !e.category) continue;
         const tokens = ragTokenize(e.expenseName);
         if (tokens.length === 0) continue;
-        const tf = new Map();
-        tokens.forEach(t => tf.set(t, (tf.get(t) || 0) + 1));
-        new Set(tokens).forEach(t => df.set(t, (df.get(t) || 0) + 1));
+        const tf = countTokens(tokens);
+        for (const t of tf.keys()) df.set(t, (df.get(t) || 0) + 1);
         docs.push({
             id: e.id,
             name: e.expenseName,
@@ -505,18 +524,9 @@ function buildRagIndex() {
             corrected: !!e.manuallyCategorized,
         });
         if (e.paymentMethod) {
-            let w = 1;
-            if (e.date) {
-                const dt = e.date instanceof Date ? e.date : new Date(e.date);
-                const ageDays = Math.max(0, (now - dt.getTime()) / 86400000);
-                w = Math.exp(-ageDays / halfLife);
-            }
+            let w = ageWeight(e.date, now);
             if (e.manuallyCategorized) w *= RAG_CONFIG.correctionBoost;
-            let bucket = payStats[e.category];
-            if (!bucket) {
-                bucket = { methods: new Map(), topMethod: null, topWeight: 0 };
-                payStats[e.category] = bucket;
-            }
+            const bucket = payStats[e.category] ??= { methods: new Map(), topMethod: null, topWeight: 0 };
             const next = (bucket.methods.get(e.paymentMethod) || 0) + w;
             bucket.methods.set(e.paymentMethod, next);
             if (next > bucket.topWeight) {
@@ -533,37 +543,23 @@ function buildRagIndex() {
 // Returns { method, card } or null. `method` is the value to set in the
 // #expPayment select; `card` is the credit-card name when applicable.
 function suggestPaymentForCategory(category) {
-    if (!category || !_categoryPaymentStats) return null;
-    const bucket = _categoryPaymentStats[category];
-    if (!bucket || !bucket.topMethod) return null;
-    const top = bucket.topMethod;
-    const m = /^cc\s*-\s*(.+)$/i.exec(top);
-    if (m) return { method: 'Credit card', card: m[1].trim() };
-    return { method: top, card: null };
+    const top = _categoryPaymentStats?.[category]?.topMethod;
+    if (!top) return null;
+    const card = cardOf(top);
+    return card ? { method: 'Credit card', card } : { method: top, card: null };
 }
 
 // Tracks whether the user has manually touched the payment field in this
 // form session. If true, category-driven suggestions stop overriding it.
 let _paymentUserSet = false;
 
-function applyPaymentSuggestion(opts) {
-    const force = !!(opts && opts.force);
-    if (!force && _paymentUserSet) return;
+function applyPaymentSuggestion() {
+    if (_paymentUserSet) return;
     const paySelect = document.getElementById('expPayment');
-    const catSelect = document.getElementById('expCategory');
-    if (!paySelect || !catSelect) return;
-    const sug = suggestPaymentForCategory(catSelect.value);
-    if (!sug) return;
-    const opt = Array.from(paySelect.options).find(o => o.value === sug.method);
-    if (!opt) return;
+    const sug = suggestPaymentForCategory(document.getElementById('expCategory').value);
+    if (!sug || !Array.from(paySelect.options).some(o => o.value === sug.method)) return;
     paySelect.value = sug.method;
-    if (sug.card) {
-        const radio = document.querySelector(`input[name="cardType"][value="${sug.card}"]`);
-        if (radio) {
-            radio.checked = true;
-            saveLastSelectedCard(sug.card);
-        }
-    }
+    if (sug.card && checkCard('', sug.card)) saveLastSelectedCard(sug.card);
     updateBillingInfo();
 }
 
@@ -572,8 +568,7 @@ function ragRetrieve(query, k) {
     const N = _ragIndex.docs.length;
     const qTokens = ragTokenize(query);
     if (qTokens.length === 0) return [];
-    const qtf = new Map();
-    qTokens.forEach(t => qtf.set(t, (qtf.get(t) || 0) + 1));
+    const qtf = countTokens(qTokens);
     const qnorm = Math.sqrt(qTokens.length);
     const now = Date.now();
 
@@ -588,12 +583,7 @@ function ragRetrieve(query, k) {
             dot += q * dtf * idf * idf;
         }
         if (dot === 0) continue;
-        let score = dot / (qnorm * d.norm + 1e-6);
-        if (d.date) {
-            const dt = d.date instanceof Date ? d.date : new Date(d.date);
-            const ageDays = Math.max(0, (now - dt.getTime()) / 86400000);
-            score *= Math.exp(-ageDays / RAG_CONFIG.recencyHalfLifeDays);
-        }
+        let score = dot / (qnorm * d.norm + 1e-6) * ageWeight(d.date, now);
         if (d.corrected) score *= RAG_CONFIG.correctionBoost;
         scored.push({ doc: d, score });
     }
@@ -618,171 +608,81 @@ function ragCategoryVote(query) {
     return (topScore / total) >= RAG_CONFIG.confidentMargin ? topCat : null;
 }
 
+const ragExamples = docs => docs.map(d => `- "${d.name}" → category: ${d.category}, payment: ${d.paymentMethod || 'Cash'}`).join('\n');
+
 function ragBuildFewShot(query) {
-    const hits = ragRetrieve(query, RAG_CONFIG.topK);
-    if (hits.length === 0) return '';
-    const seen = new Set();
-    const uniq = [];
-    for (const { doc } of hits) {
+    const uniq = new Map(); // same name and category once, best match first
+    for (const { doc } of ragRetrieve(query, RAG_CONFIG.topK)) {
         const key = doc.name.toLowerCase() + '|' + doc.category;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        uniq.push(doc);
-        if (uniq.length >= RAG_CONFIG.topK) break;
+        if (!uniq.has(key)) uniq.set(key, doc);
     }
-    const examples = uniq.map(d =>
-        `- "${d.name}" → category: ${d.category}, payment: ${d.paymentMethod || 'Cash'}`
-    ).join('\n');
-    return `\n\nPREVIOUS SIMILAR EXPENSES FROM THIS USER (follow the same category and payment conventions when the new expense looks similar):\n${examples}`;
+    if (uniq.size === 0) return '';
+    return `\n\nPREVIOUS SIMILAR EXPENSES FROM THIS USER (follow the same category and payment conventions when the new expense looks similar):\n${ragExamples([...uniq.values()])}`;
 }
 
 function ragBuildRecentContext(limit = 10) {
     if (!_ragIndex || _ragIndex.docs.length === 0) return '';
-    const recent = [..._ragIndex.docs]
-        .sort((a, b) => {
-            const da = a.date instanceof Date ? a.date.getTime() : 0;
-            const db = b.date instanceof Date ? b.date.getTime() : 0;
-            return db - da;
-        })
-        .slice(0, limit);
-    const examples = recent.map(d =>
-        `- "${d.name}" → category: ${d.category}, payment: ${d.paymentMethod || 'Cash'}`
-    ).join('\n');
-    return `\n\nUSER'S RECENT EXPENSE PATTERNS (for context — match category/payment style):\n${examples}`;
+    const recent = [..._ragIndex.docs].sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, limit);
+    return `\n\nUSER'S RECENT EXPENSE PATTERNS (for context — match category/payment style):\n${ragExamples(recent)}`;
 }
 
 /* ═══════════════════════════════════════════════════
-   AUTH + ROUTING
-   — Popup everywhere a popup can open: browser tabs AND
-     home-screen apps (iOS opens it in an in-app browser,
-     Android in a Custom Tab).
-   — Redirect only for in-app browsers or when the popup
-     is blocked. signInWithRedirect relies on storage in a
-     third-party iframe on authDomain (firebaseapp.com ≠
-     navajitd.github.io), which Safari 16.1+, Firefox 109+
-     and Chrome 115+ block: the user comes back from
-     Google to the login screen. Firebase docs:
-     /docs/auth/web/redirect-best-practices
+   SIGNED IN / OUT → which screen shows
    ═══════════════════════════════════════════════════ */
+const SCREENS = { mainApp: 'block', onboardingScreen: 'block', capScreen: 'flex' };
 
-/* Environments where a popup can't work at all */
-function shouldUseRedirect() {
-    // In-app browsers (Instagram, Facebook, etc.) — popups often fail
-    const ua = navigator.userAgent || '';
-    return /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger/i.test(ua);
+// Shows one of the screens above, or none of them.
+function showScreen(id) {
+    for (const [screen, display] of Object.entries(SCREENS)) {
+        document.getElementById(screen).style.display = screen === id ? display : 'none';
+    }
 }
 
-/* Fallback: if Firebase auth doesn't resolve within 5s, show the login screen.
-   (auth.getRedirectResult() is deliberately not called — it can block
-   onAuthStateChanged indefinitely in cookie-restricted environments.) */
-let authResolved = false;
-const authFallbackTimer = setTimeout(() => {
-    if (!authResolved) {
-        console.warn('[Auth] Timeout — showing login screen as fallback');
-        document.getElementById('authLoading').style.display = 'none';
-        document.getElementById('loginScreen').style.display = 'flex';
-    }
-}, 5000);
-
-auth.onAuthStateChanged(async user => {
-    authResolved = true;
-    clearTimeout(authFallbackTimer);
-    // Hide auth loading regardless
-    document.getElementById('authLoading').style.display = 'none';
-    authRedirectPending = false;
-
-    if (user) {
-        currentUser = user;
-        document.getElementById('loginScreen').style.display = 'none';
-        document.getElementById('userMenu').style.display = 'flex';
-        document.getElementById('userAvatar').src = user.photoURL || '';
-
-        try {
-            // Offline boot: skip the network round-trip and serve from
-            // IndexedDB cache instantly. Online: normal server fetch.
-            const readOpts = navigator.onLine ? {} : { source: 'cache' };
-            const profileDoc = await db.collection('users').doc(user.uid).get(readOpts);
-            if (profileDoc.exists) {
-                userProfile = profileDoc.data();
-                if (!userProfile.learnedKeywords) userProfile.learnedKeywords = {};
-                rebuildEffectiveKeywords();
-                applyUserProfile();
-                document.getElementById('mainApp').style.display = 'block';
-                initApp();
-            } else {
-                const statsDoc = await db.collection('metadata').doc('stats').get();
-                const userCount = statsDoc.exists ? (statsDoc.data().userCount || 0) : 0;
-                if (userCount >= 15) {
-                    document.getElementById('capScreen').style.display = 'flex';
-                    return;
-                }
-                initOnboarding();
-                document.getElementById('onboardingScreen').style.display = 'block';
-                document.getElementById('onboardingScreen').classList.add('active');
-            }
-        } catch (err) {
-            toast('Error loading profile: ' + err.message, 'error');
-            console.error(err);
-        }
+onSignInChange(async user => {
+    currentUser = user;
+    userProfile = null;
+    showScreen(null);
+    document.getElementById('userMenu').style.display = user ? 'flex' : 'none';
+    if (!user) {
+        allExpenses = [];
+        chatHistory = [];
+        document.getElementById('chatMessages').innerHTML = '';
+        document.getElementById('recentList').innerHTML = '';
+        logFilters = emptyLogFilters();
         return;
     }
+    document.getElementById('userAvatar').src = user.photoURL || '';
 
-    // No user
-    currentUser = null; userProfile = null;
-    logFilters = emptyLogFilters();
-    document.getElementById('loginScreen').style.display = 'flex';
-    document.getElementById('mainApp').style.display = 'none';
-    document.getElementById('onboardingScreen').style.display = 'none';
-    document.getElementById('capScreen').style.display = 'none';
-    document.getElementById('userMenu').style.display = 'none';
+    try {
+        const profileDoc = await userDoc(user.uid).get(readOptions());
+        if (profileDoc.exists) {
+            openApp(profileDoc.data());
+        } else if (await hasUserSlot(MAX_USERS)) {
+            initOnboarding();
+            showScreen('onboardingScreen');
+        } else {
+            showScreen('capScreen');
+        }
+    } catch (err) {
+        toast('Error loading profile: ' + err.message, 'error');
+        console.error(err);
+    }
 });
 
-function signInWithGoogle() {
-    const provider = new firebase.auth.GoogleAuthProvider();
-    const loginBtn = document.querySelector('.login-btn');
-    if (loginBtn) { loginBtn.disabled = true; loginBtn.style.opacity = '0.6'; }
+// Offline: skip the network round-trip and read Firestore's cache at once.
+const readOptions = () => navigator.onLine ? {} : { source: 'cache' };
 
-    if (shouldUseRedirect()) {
-        // In-app browser: popups don't work there
-        document.getElementById('loginScreen').style.display = 'none';
-        document.getElementById('authLoading').style.display = 'flex';
-        authRedirectPending = true;
-        auth.signInWithRedirect(provider);
-        return;
-    }
-
-    // Default (browser tabs and home-screen apps): popup, opened
-    // synchronously from the tap so it isn't blocked
-    auth.signInWithPopup(provider).then(() => {
-        // onAuthStateChanged handles the rest
-    }).catch(e => {
-        const code = e.code || '';
-
-        // Popup blocked or unsupported → fall back to redirect
-        if (code === 'auth/popup-blocked' ||
-            code === 'auth/operation-not-supported-in-this-environment' ||
-            code === 'auth/internal-error') {
-            console.log('[Auth] Popup failed (' + code + '), falling back to redirect');
-            document.getElementById('loginScreen').style.display = 'none';
-            document.getElementById('authLoading').style.display = 'flex';
-            authRedirectPending = true;
-            auth.signInWithRedirect(provider);
-            return;
-        }
-
-        // User closed popup — just re-enable button
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/popup-closed-by-browser' || code === 'auth/cancelled-popup-request') {
-            if (loginBtn) { loginBtn.disabled = false; loginBtn.style.opacity = '1'; }
-            return;
-        }
-
-        if (code === 'auth/network-request-failed') {
-            toast('Network error — check your connection', 'error');
-        } else {
-            toast('Sign-in failed: ' + e.message, 'error');
-        }
-        if (loginBtn) { loginBtn.disabled = false; loginBtn.style.opacity = '1'; }
-    });
+function openApp(profile) {
+    userProfile = profile;
+    rebuildEffectiveKeywords();
+    applyUserProfile();
+    showScreen('mainApp');
+    document.getElementById('filterMonth').value = document.getElementById('filterYear').value = '';
+    document.getElementById('expDate').value = getLastUsedDate() || localYmd();
+    updateBillingInfo();
+    renderSuggestionsBanner();
+    loadExpenses();
+    checkIncomingShare();
 }
 
 function signOut() {
@@ -808,10 +708,6 @@ function closeProfileSheet() {
     if (!el || !el.classList.contains('show')) return;
     el.classList.remove('show');
     document.body.style.overflow = '';
-}
-
-function handleProfileSheetClick(e) {
-    if (e.target === document.getElementById('profileSheet')) closeProfileSheet();
 }
 
 // "•• 1234 · Statement 15th · Due 3rd", or a prompt when details are missing.
@@ -841,16 +737,16 @@ function renderProfileSheet() {
     const others = getOtherPaymentMethods();
     const cardRows = cards.map((c, i) => {
         const meta = cardMetaHtml(getCardDetails(c));
-        return `<div class="pm-row" data-card="${escAttr(c)}">
+        return `<div class="pm-row" data-card="${esc(c)}">
             <span aria-hidden="true">💳</span>
             <div class="pm-main"><div class="pm-name">${esc(c)}</div><div class="pm-meta">${meta}</div></div>
-            <button class="pm-action" onclick="editProfileCard(${i})" aria-label="Edit ${escAttr(c)}">Edit</button>
-            <button class="pm-action pm-remove" onclick="removeProfilePaymentMethod('card', ${i})" aria-label="Remove ${escAttr(c)}">✕</button>
+            <button class="pm-action" onclick="editProfileCard(${i})" aria-label="Edit ${esc(c)}">Edit</button>
+            <button class="pm-action pm-remove" onclick="removeProfilePaymentMethod('card', ${i})" aria-label="Remove ${esc(c)}">✕</button>
         </div>`;
     }).join('');
-    const otherRows = others.map((m, i) => `<div class="pm-row" data-method="${escAttr(m)}">
+    const otherRows = others.map((m, i) => `<div class="pm-row" data-method="${esc(m)}">
             <div class="pm-main"><div class="pm-name">${esc(m)}</div></div>
-            <button class="pm-action pm-remove" onclick="removeProfilePaymentMethod('method', ${i})" aria-label="Remove ${escAttr(m)}">✕</button>
+            <button class="pm-action pm-remove" onclick="removeProfilePaymentMethod('method', ${i})" aria-label="Remove ${esc(m)}">✕</button>
         </div>`).join('');
     document.getElementById('profilePaymentList').innerHTML =
         `<div class="pm-group-label">Credit cards</div>` +
@@ -949,33 +845,28 @@ function showPmErrors(errors) { showFieldErrors(errors, PM_FIELD_IDS, 'pmErr-');
 // Writes only the payment fields of users/{uid}. Separate function so
 // tests can stub the network write.
 function persistProfileUpdate(patch) {
-    return db.collection('users').doc(currentUser.uid).update(patch);
+    return userDoc(currentUser.uid).update(patch);
 }
 
 // Optimistic: update local state + UI now, write in the background
 // (offline writes stay queued by Firestore), roll back on a real error.
 function commitProfilePatch(patch, successMsg) {
-    const prev = {
-        paymentMethods: userProfile.paymentMethods,
-        creditCards: userProfile.creditCards,
-        cardDetails: userProfile.cardDetails,
+    const { paymentMethods, creditCards, cardDetails } = userProfile;
+    const apply = values => {
+        Object.assign(userProfile, values);
+        applyUserProfile();
+        updateBillingInfo();
+        updateBillingInfo('edit');
+        renderProfileSheet();
     };
-    Object.assign(userProfile, patch);
-    applyUserProfile();
-    updateBillingInfo();
-    updateEditBillingInfo();
-    renderProfileSheet();
+    apply(patch);
     toast(successMsg, 'success');
     noteWrite();
     let write;
     try { write = Promise.resolve(persistProfileUpdate(patch)); }
     catch (err) { write = Promise.reject(err); }
     return write.then(() => true, err => {
-        Object.assign(userProfile, prev);
-        applyUserProfile();
-        updateBillingInfo();
-        updateEditBillingInfo();
-        renderProfileSheet();
+        apply({ paymentMethods, creditCards, cardDetails });
         toast('Couldn’t save: ' + (err && err.message || err), 'error');
         console.error(err);
         return false;
@@ -990,8 +881,7 @@ function saveProfilePaymentMethod() {
     showPmErrors(res.errors);
     if (!res.ok) {
         const first = Object.keys(res.errors)[0];
-        const el = document.getElementById(PM_FIELD_IDS[first]);
-        if (el) el.focus();
+        document.getElementById(PM_FIELD_IDS[first])?.focus();
         return Promise.resolve(false);
     }
     const editing = _pmEditingCard;
@@ -1018,22 +908,28 @@ let onboardCards = []; // [{ name, statementDay, dueDay, last4 }]
 let onboardThemeMap = {};
 
 function initOnboarding() {
-    document.getElementById('onboardPayments').innerHTML =
-        DEFAULT_PAYMENTS.map(p => `<span class="chip" onclick="this.classList.toggle('selected'); updateCCVisibility();">${p}</span>`).join('');
-    document.getElementById('onboardCategories').innerHTML =
-        DEFAULT_CATEGORIES.map(c => `<span class="chip" onclick="this.classList.toggle('selected'); renderOnboardThemes();">${c}</span>`).join('');
+    const chips = names => names.map(name => `<span class="chip" onclick="toggleChip(this)">${esc(name)}</span>`).join('');
+    document.getElementById('onboardPayments').innerHTML = chips(DEFAULT_PAYMENTS);
+    document.getElementById('onboardCategories').innerHTML = chips(DEFAULT_CATEGORIES);
     onboardCards = [];
     resetOnboardCardForm();
     renderOnboardCards();
-    onboardThemeMap = JSON.parse(JSON.stringify(DEFAULT_THEMES));
+    onboardThemeMap = structuredClone(DEFAULT_THEMES);
     renderOnboardThemes();
     updateCCVisibility();
 }
 
+function toggleChip(chip) {
+    chip.classList.toggle('selected');
+    updateCCVisibility();
+    renderOnboardThemes();
+}
+
+const usesCreditCards = payments => payments.some(p => p.toLowerCase().includes('credit card'));
+
 function updateCCVisibility() {
-    const payments = getSelectedChips('onboardPayments');
-    const hasCC = payments.some(p => p.toLowerCase().includes('credit card'));
-    document.getElementById('onboardCCSection').style.display = hasCC ? 'block' : 'none';
+    const show = usesCreditCards(getSelectedChips('onboardPayments'));
+    document.getElementById('onboardCCSection').style.display = show ? 'block' : 'none';
 }
 
 function addCustomChip(gridId, inputId) {
@@ -1046,10 +942,11 @@ function addCustomChip(gridId, inputId) {
         toast('Already exists', ''); return;
     }
     const chip = document.createElement('span');
-    chip.className = 'chip selected';
+    chip.className = 'chip';
     chip.textContent = val;
-    chip.onclick = () => { chip.classList.toggle('selected'); if (gridId === 'onboardPayments') updateCCVisibility(); if (gridId === 'onboardCategories') renderOnboardThemes(); };
+    chip.onclick = () => toggleChip(chip);
     grid.appendChild(chip);
+    toggleChip(chip); // a name typed in is a name chosen
     input.value = '';
 }
 
@@ -1079,8 +976,7 @@ function addOnboardCard() {
     }, { paymentMethods: [], creditCards: onboardCards.map(c => c.name), cardDetails: onboardCards });
     showFieldErrors(res.errors, OB_FIELD_IDS, 'obErr-');
     if (!res.ok) {
-        const el = document.getElementById(OB_FIELD_IDS[Object.keys(res.errors)[0]]);
-        if (el) el.focus();
+        document.getElementById(OB_FIELD_IDS[Object.keys(res.errors)[0]])?.focus();
         return false;
     }
     const { name, statementDay, dueDay, last4 } = res.value;
@@ -1098,18 +994,17 @@ function removeOnboardCard(i) {
 
 function renderOnboardCards() {
     document.getElementById('onboardCCNames').innerHTML = onboardCards.map((c, i) =>
-        `<div class="pm-row" data-card="${escAttr(c.name)}">
+        `<div class="pm-row" data-card="${esc(c.name)}">
             <span aria-hidden="true">💳</span>
             <div class="pm-main"><div class="pm-name">${esc(c.name)}</div><div class="pm-meta">${cardMetaHtml(c)}</div></div>
-            <button class="pm-action pm-remove" onclick="removeOnboardCard(${i})" aria-label="Remove ${escAttr(c.name)}">✕</button>
+            <button class="pm-action pm-remove" onclick="removeOnboardCard(${i})" aria-label="Remove ${esc(c.name)}">✕</button>
         </div>`
     ).join('');
 }
 
 // Pure: payment fields for a brand-new profile.
 function buildOnboardingPaymentFields(payments, cards) {
-    const hasCC = payments.some(p => p.toLowerCase().includes('credit card'));
-    const list = hasCC ? cards : [];
+    const list = usesCreditCards(payments) ? cards : [];
     return {
         paymentMethods: [...payments],
         creditCards: list.map(c => c.name),
@@ -1119,15 +1014,15 @@ function buildOnboardingPaymentFields(payments, cards) {
 
 function renderOnboardThemes() {
     const sel = getSelectedChips('onboardCategories');
-    document.getElementById('onboardThemes').innerHTML = Object.entries(onboardThemeMap).map(([theme, cats]) => {
+    document.getElementById('onboardThemes').innerHTML = Object.entries(onboardThemeMap).map(([theme, cats], i) => {
         const active = cats.filter(c => sel.includes(c));
         return `<div style="margin-bottom:0.8rem;">
         <div style="display:flex;align-items:center;gap:0.4rem;margin-bottom:0.3rem;">
             <strong style="font-size:0.82rem;">${esc(theme)}</strong>
-            <button class="suggestion-remove" onclick="removeTheme('${esc(theme)}')">✕</button>
+            <button class="suggestion-remove" onclick="removeTheme(${i})">✕</button>
         </div>
         <div style="font-size:0.78rem;color:var(--muted-color);">
-            ${active.length > 0 ? active.join(', ') : '<em>No matching categories</em>'}
+            ${active.length > 0 ? esc(active.join(', ')) : '<em>No matching categories</em>'}
         </div>
     </div>`;
     }).join('');
@@ -1141,29 +1036,31 @@ function addCustomTheme() {
     renderOnboardThemes();
     document.getElementById('customThemeInput').value = '';
 }
-function removeTheme(n) { delete onboardThemeMap[n]; renderOnboardThemes(); }
+
+function removeTheme(i) {
+    delete onboardThemeMap[Object.keys(onboardThemeMap)[i]];
+    renderOnboardThemes();
+}
+
 function getSelectedChips(gridId) {
     return [...document.getElementById(gridId).querySelectorAll('.chip.selected')].map(c => c.textContent);
 }
 
 async function saveOnboarding() {
-    const btn = document.getElementById('onboardSaveBtn');
-    btn.disabled = true; btn.textContent = 'Saving...';
     const payments = getSelectedChips('onboardPayments');
     const categories = getSelectedChips('onboardCategories');
-
-    if (payments.length === 0) { toast('Select at least one payment method', 'error'); btn.disabled = false; btn.textContent = 'Save & Start Tracking'; return; }
-    if (categories.length === 0) { toast('Select at least one category', 'error'); btn.disabled = false; btn.textContent = 'Save & Start Tracking'; return; }
-
-    const hasCC = payments.some(p => p.toLowerCase().includes('credit card'));
-    // A half-typed card counts: add it, or stop and show what's missing.
-    if (hasCC && onboardCardFormTouched() && !addOnboardCard()) { toast('Finish the card details or clear them', 'error'); btn.disabled = false; btn.textContent = 'Save & Start Tracking'; return; }
-    if (hasCC && onboardCards.length === 0) { toast('Add at least one credit card', 'error'); btn.disabled = false; btn.textContent = 'Save & Start Tracking'; return; }
+    if (payments.length === 0) { toast('Select at least one payment method', 'error'); return; }
+    if (categories.length === 0) { toast('Select at least one category', 'error'); return; }
+    if (usesCreditCards(payments)) {
+        // A half-typed card counts: add it, or stop and show what's missing.
+        if (onboardCardFormTouched() && !addOnboardCard()) { toast('Finish the card details or clear them', 'error'); return; }
+        if (onboardCards.length === 0) { toast('Add at least one credit card', 'error'); return; }
+    }
 
     const themes = {};
-    for (const [t, cats] of Object.entries(onboardThemeMap)) {
-        const f = cats.filter(c => categories.includes(c));
-        if (f.length > 0) themes[t] = f;
+    for (const [theme, cats] of Object.entries(onboardThemeMap)) {
+        const chosen = cats.filter(c => categories.includes(c));
+        if (chosen.length > 0) themes[theme] = chosen;
     }
     const themed = new Set(Object.values(themes).flat());
     const unthemed = categories.filter(c => !themed.has(c));
@@ -1174,36 +1071,21 @@ async function saveOnboarding() {
         email: currentUser.email || '',
         photoURL: currentUser.photoURL || '',
         ...buildOnboardingPaymentFields(payments, onboardCards),
-        categories: categories,
-        themes: themes,
+        categories,
+        themes,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
 
+    const btn = document.getElementById('onboardSaveBtn');
+    btn.disabled = true; btn.textContent = 'Saving...';
     try {
-        const statsRef = db.collection('metadata').doc('stats');
-        await db.runTransaction(async (tx) => {
-            const statsDoc = await tx.get(statsRef);
-            const userCount = statsDoc.exists ? (statsDoc.data().userCount || 0) : 0;
-            if (userCount >= 15) {
-                throw new Error('USER_CAP_REACHED');
-            }
-            tx.set(db.collection('users').doc(currentUser.uid), profile);
-            tx.set(statsRef, { userCount: userCount + 1 }, { merge: true });
-        });
-        userProfile = profile;
-        if (!userProfile.learnedKeywords) userProfile.learnedKeywords = {};
-        rebuildEffectiveKeywords();
-        applyUserProfile();
-        document.getElementById('onboardingScreen').style.display = 'none';
-        document.getElementById('mainApp').style.display = 'block';
-        toast('Setup complete!', 'success');
-        initApp();
-    } catch (err) {
-        if (err.message === 'USER_CAP_REACHED') {
-            document.getElementById('onboardingScreen').style.display = 'none';
-            document.getElementById('capScreen').style.display = 'flex';
-            return;
+        if (await createUserDoc(currentUser.uid, profile, MAX_USERS)) {
+            openApp(profile);
+            toast('Setup complete!', 'success');
+        } else {
+            showScreen('capScreen');
         }
+    } catch (err) {
         toast('Error: ' + err.message, 'error');
     } finally {
         btn.disabled = false; btn.textContent = 'Save & Start Tracking';
@@ -1211,7 +1093,7 @@ async function saveOnboarding() {
 }
 
 /* ═══════════════════════════════════════════════════
-   Credit card selection persistence (localStorage)
+   REMEMBERED ON THIS DEVICE — last card, last date
    ═══════════════════════════════════════════════════ */
 function getLastSelectedCard() {
     try { return localStorage.getItem('lastSelectedCard') || null; } catch { return null; }
@@ -1220,133 +1102,68 @@ function saveLastSelectedCard(cardName) {
     try { localStorage.setItem('lastSelectedCard', cardName); } catch { }
 }
 function getLastUsedDate() {
-    try {
-        const raw = localStorage.getItem('lastUsedDate');
-        if (!raw) return null;
-        const { date, ts } = JSON.parse(raw);
-        if (Date.now() - ts > 5 * 60 * 1000) return null; // stale — fall back to today
-        return date;
-    } catch { return null; }
+    const last = readStored('lastUsedDate');
+    return last && Date.now() - last.ts <= 5 * 60 * 1000 ? last.date : null; // older: fall back to today
 }
 function saveLastUsedDate(dateStr) {
-    try { localStorage.setItem('lastUsedDate', JSON.stringify({ date: dateStr, ts: Date.now() })); } catch { }
+    writeStored('lastUsedDate', { date: dateStr, ts: Date.now() });
+}
+
+/* ═══════════════════════════════════════════════════
+   PROFILE → form choices
+   ═══════════════════════════════════════════════════ */
+const optionsHtml = values => values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+
+// Refills a dropdown and keeps what was chosen, if it's still there.
+function fillSelect(id, values) {
+    const select = document.getElementById(id);
+    const chosen = select.value;
+    select.innerHTML = optionsHtml(values);
+    if (chosen && Array.from(select.options || []).some(o => o.value === chosen)) select.value = chosen;
 }
 
 function applyUserProfile() {
     if (!userProfile) return;
-
-    const catSelect = document.getElementById('expCategory');
-    catSelect.innerHTML = (userProfile.categories || DEFAULT_CATEGORIES).map(c => `<option value="${escAttr(c)}">${esc(c)}</option>`).join('');
-
-    const paySelect = document.getElementById('expPayment');
-    const prevPay = paySelect.value;
-    paySelect.innerHTML = (userProfile.paymentMethods || DEFAULT_PAYMENTS).map(p => `<option value="${escAttr(p)}">${esc(p)}</option>`).join('');
-    if (prevPay && Array.from(paySelect.options || []).some(o => o.value === prevPay)) paySelect.value = prevPay;
-
-    const ccNames = getCardNames();
-    const storedCard = getLastSelectedCard();
-    // A remembered card that has since been removed must not leave every radio unchecked.
-    const lastCard = storedCard && ccNames.includes(storedCard) ? storedCard : null;
-    document.getElementById('cardPickerRadios').innerHTML = ccNames.map((n, i) => {
-        const isChecked = lastCard ? (n === lastCard) : (i === 0);
-        return `<label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;font-size:0.88rem;text-transform:none;">
-        <input type="radio" name="cardType" value="${escAttr(n)}" style="accent-color:var(--accent-color);" ${isChecked ? 'checked' : ''} onchange="saveLastSelectedCard(this.value); updateBillingInfo();"> ${esc(n)}
-    </label>`;
-    }).join('');
-
-    const editCatSelect = document.getElementById('editExpCategory');
-    editCatSelect.innerHTML = (userProfile.categories || DEFAULT_CATEGORIES).map(c => `<option value="${escAttr(c)}">${esc(c)}</option>`).join('');
-
-    const editPaySelect = document.getElementById('editExpPayment');
-    const prevEditPay = editPaySelect.value;
+    const categories = userProfile.categories || DEFAULT_CATEGORIES;
     const payments = userProfile.paymentMethods || DEFAULT_PAYMENTS;
-    let editPayOptions = payments.map(p => `<option value="${escAttr(p)}">${esc(p)}</option>`).join('');
-    if (ccNames.length > 0) {
-        ccNames.forEach(n => {
-            editPayOptions += `<option value="CC - ${escAttr(n)}">CC - ${esc(n)}</option>`;
-        });
-    }
-    editPaySelect.innerHTML = editPayOptions;
-    if (prevEditPay && Array.from(editPaySelect.options || []).some(o => o.value === prevEditPay)) editPaySelect.value = prevEditPay;
+    const cards = getCardNames();
 
-    document.getElementById('editCardPickerRadios').innerHTML = ccNames.map((n, i) => {
-        const isChecked = lastCard ? (n === lastCard) : (i === 0);
-        return `<label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;font-size:0.88rem;text-transform:none;">
-        <input type="radio" name="editCardType" value="${escAttr(n)}" style="accent-color:var(--accent-color);" ${isChecked ? 'checked' : ''} onchange="saveLastSelectedCard(this.value); updateEditBillingInfo();"> ${esc(n)}
-    </label>`;
-    }).join('');
+    fillSelect('expCategory', categories);
+    fillSelect('editExpCategory', categories);
+    fillSelect('expPayment', payments);
+    fillSelect('editExpPayment', [...payments, ...cards.map(c => 'CC - ' + c)]);
 
-    if (userProfile.themes) {
-        window._profileThemes = userProfile.themes;
-        const legend = document.getElementById('themeLegend');
-        if (legend) {
-            legend.innerHTML = Object.entries(userProfile.themes)
-                .map(([t, cats]) => `<strong>${t}:</strong> ${cats.join(', ')}`).join('<br><br>');
-        }
+    // A remembered card that has since been removed must not leave every radio unchecked.
+    const lastCard = getLastSelectedCard();
+    const checked = cards.includes(lastCard) ? lastCard : cards[0];
+    for (const form of FORMS) {
+        formEl(form, 'cardPickerRadios').innerHTML = cards.map(card =>
+            `<label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;font-size:0.88rem;text-transform:none;">
+        <input type="radio" name="${cardRadioName(form)}" value="${esc(card)}" style="accent-color:var(--accent-color);" ${card === checked ? 'checked' : ''} onchange="saveLastSelectedCard(this.value); updateBillingInfo('${form}');"> ${esc(card)}
+    </label>`).join('');
     }
+
+    document.getElementById('themeLegend').innerHTML = Object.entries(getThemes())
+        .map(([theme, cats]) => `<strong>${esc(theme)}:</strong> ${esc(cats.join(', '))}`).join('<br><br>');
 }
 
 /* ═══════════════════════════════════════════════════
-   INIT
-   ═══════════════════════════════════════════════════ */
-function initApp() {
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    document.getElementById('expDate').value = getLastUsedDate() || todayStr;
-
-    document.getElementById('expPayment').addEventListener('change', updateBillingInfo);
-    document.getElementById('expPayment').addEventListener('change', () => { _paymentUserSet = true; });
-    document.getElementById('expDate').addEventListener('change', updateBillingInfo);
-    document.getElementById('expCategory').addEventListener('change', () => applyPaymentSuggestion());
-    updateBillingInfo();
-
-    document.getElementById('editExpPayment').addEventListener('change', updateEditBillingInfo);
-    document.getElementById('editExpDate').addEventListener('change', updateEditBillingInfo);
-
-    let autoTimer = null;
-    document.getElementById('expName').addEventListener('input', function () {
-        clearTimeout(autoTimer);
-        autoTimer = setTimeout(() => {
-            const m = autoCategory(this.value);
-            lastAutoSuggestedCategory = m;
-            if (m) {
-                document.getElementById('expCategory').value = m;
-                applyPaymentSuggestion();
-            }
-        }, 150);
-    });
-
-    renderSuggestionsBanner();
-    loadExpenses();
-    checkIncomingShare();
-    initMicBtn();
-    initPasteZone();
-    startFloatAnimation();
-}
-
-/* ═══════════════════════════════════════════════════
-   FIRESTORE
+   EXPENSES — load, change
    ═══════════════════════════════════════════════════ */
 function getCollection() {
-    return db.collection('users').doc(currentUser.uid).collection('expenses');
+    return userDoc(currentUser.uid).collection('expenses');
 }
+
+const asDate = v => v?.toDate ? v.toDate() : new Date(v);
 
 async function loadExpenses() {
     try {
-        const readOpts = navigator.onLine ? {} : { source: 'cache' };
-        const snap = await getCollection().orderBy('date', 'desc').get(readOpts);
-        allExpenses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        allExpenses.forEach(e => {
-            if (e.date && e.date.toDate) e.date = e.date.toDate();
-            else if (typeof e.date === 'string') e.date = new Date(e.date);
-            if (e.timestamp && e.timestamp.toDate) e.timestamp = e.timestamp.toDate();
+        const snap = await getCollection().orderBy('date', 'desc').get(readOptions());
+        allExpenses = snap.docs.map(d => {
+            const e = d.data();
+            return { ...e, id: d.id, date: asDate(e.date), timestamp: e.timestamp ? asDate(e.timestamp) : null };
         });
-        sortExpenses();
-        buildRagIndex();
-        renderRecent();
-        initFilters();
-        refreshAnalytics();
-        renderGoals();
+        expensesChanged();
         // First open of a new month → month-in-review takes precedence over
         // the goal-risk pop-up so only one modal appears at a time.
         if (!maybeShowMonthlySummary()) maybeShowGoalRiskPopups();
@@ -1356,14 +1173,14 @@ async function loadExpenses() {
     }
 }
 
-function sortExpenses() {
-    allExpenses.sort((a, b) => {
-        const da = a.date.getTime(), db2 = b.date.getTime();
-        if (db2 !== da) return db2 - da;
-        const ta = a.timestamp ? a.timestamp.getTime() : 0;
-        const tb = b.timestamp ? b.timestamp.getTime() : 0;
-        return tb - ta;
-    });
+// Call after any change to allExpenses: everything on screen comes from it.
+function expensesChanged() {
+    allExpenses.sort((a, b) => (b.date - a.date) || ((b.timestamp || 0) - (a.timestamp || 0)));
+    buildRagIndex();
+    renderRecent();
+    renderPeriodFilters();
+    if (isAnalyticsOpen()) refreshAnalytics();
+    renderGoals();
 }
 
 /* ═══════════════════════════════════════════════════
@@ -1374,12 +1191,9 @@ function countActiveDays(expenses) {
     if (expenses.length === 0) return 1;
 
     // Get sorted unique calendar days (midnight-normalised timestamps)
-    const uniqueDays = [...new Set(expenses.map(e => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    }))].sort((a, b) => a - b);
-
-    if (uniqueDays.length === 0) return 1;
+    const uniqueDays = [...new Set(expenses.map(({ date }) =>
+        new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+    ))].sort((a, b) => a - b);
 
     let active = 1; // first expense day always counts
     for (let i = 1; i < uniqueDays.length; i++) {
@@ -1391,271 +1205,346 @@ function countActiveDays(expenses) {
         //   the next expense day itself (+1).
         active += diffDays <= 3 ? diffDays : 1;
     }
-    return Math.max(1, active);
+    return active;
 }
 
 /* ═══════════════════════════════════════════════════
-   ADD EXPENSE (Optimistic UI)
+   EXPENSE FORM
+   The Add sheet and the Edit dialog have the same fields: expName and
+   editExpName, splitCount and editSplitCount… `form` is '' or 'edit'.
    ═══════════════════════════════════════════════════ */
-async function addExpense() {
-    const name = document.getElementById('expName').value.trim();
-    const category = document.getElementById('expCategory').value;
-    const payment = document.getElementById('expPayment').value;
-    const amount = parseFloat(document.getElementById('expAmount').value);
-    const dateStr = document.getElementById('expDate').value;
-    const shared = document.getElementById('expShared').checked;
+const FORMS = ['', 'edit'];
+const formEl = (form, id) => document.getElementById(form ? form + id[0].toUpperCase() + id.slice(1) : id);
+const cardRadioName = form => form ? 'editCardType' : 'cardType';
+const checkedCard = form => document.querySelector(`input[name="${cardRadioName(form)}"]:checked`)?.value || null;
 
-    if (!name) { toast('Enter an expense name', 'error'); return; }
-    if (!amount || amount <= 0) { toast('Enter a valid amount', 'error'); return; }
-    if (!dateStr) { toast('Select a date', 'error'); return; }
+// Checks the radio for `card`. False if the user has no such card.
+function checkCard(form, card) {
+    const radio = [...document.querySelectorAll(`input[name="${cardRadioName(form)}"]`)].find(r => r.value === card);
+    if (radio) radio.checked = true;
+    return !!radio;
+}
 
-    saveLastUsedDate(dateStr);
+function toggleShared(form = '') {
+    const shared = formEl(form, 'expShared').checked;
+    formEl(form, 'splitFields').classList.toggle('show', shared);
+    if (shared) updateSplit(form);
+}
 
-    const suggestedAtSubmit = autoCategory(name);
-    const userOverrode = suggestedAtSubmit && category !== suggestedAtSubmit;
-    if (userOverrode) {
-        logManualCategory(name, category);
-    }
-    lastAutoSuggestedCategory = null;
+function updateSplit(form = '') {
+    const amount = parseFloat(formEl(form, 'expAmount').value) || 0;
+    const people = parseInt(formEl(form, 'splitCount').value) || 2;
+    const share = people > 0 ? amount / people : 0;
+    formEl(form, 'splitAmount').value = share.toFixed(2);
+    formEl(form, 'splitInfo').textContent = amount > 0 ? `₹${amount.toFixed(2)} ÷ ${people} = ₹${share.toFixed(2)}` : '';
+}
 
-    const dateObj = new Date(dateStr + 'T00:00:00');
-    let finalAmount = amount, originalAmount = amount;
-    if (shared) {
-        const s = parseFloat(document.getElementById('splitAmount').value);
-        if (s > 0) finalAmount = s;
-    }
+// The billing cycle line, and the card picker when only "Credit card" is chosen.
+function updateBillingInfo(form = '') {
+    const payment = formEl(form, 'expPayment').value;
+    const day = formEl(form, 'expDate').value;
+    const pickCard = payment === 'Credit card';
+    const card = pickCard ? checkedCard(form) : cardOf(payment);
+    const info = formEl(form, 'billingInfo');
+    const show = !!day && (pickCard || !!card);
+    if (show) info.textContent = describeBillingCycle(parseYmd(day), card);
+    info.style.display = show ? 'block' : 'none';
+    formEl(form, 'cardPicker').style.display = show && pickCard ? 'block' : 'none';
+}
 
-    const selectedCard = payment === 'Credit card'
-        ? (document.querySelector('input[name="cardType"]:checked')?.value || 'Card')
-        : null;
-    const resolvedPayment = selectedCard ? 'CC - ' + selectedCard : payment;
+// The form as an expense, or null and a toast when something is missing.
+function readExpenseForm(form) {
+    const expenseName = formEl(form, 'expName').value.trim();
+    const amount = parseFloat(formEl(form, 'expAmount').value);
+    const day = formEl(form, 'expDate').value;
+    const missing = !expenseName ? 'Enter an expense name'
+        : !(amount > 0) ? 'Enter a valid amount'
+        : !day ? 'Select a date' : null;
+    if (missing) { toast(missing, 'error'); return null; }
 
-    const docData = {
-        expenseName: name, category, amount: finalAmount, originalAmount,
-        date: dateObj,
-        month: dateObj.toLocaleString('en', { month: 'long' }),
-        year: dateObj.getFullYear(),
-        paymentMethod: resolvedPayment,
+    const payment = formEl(form, 'expPayment').value;
+    const card = payment === 'Credit card' ? checkedCard(form) || 'Card' : cardOf(payment);
+    const shared = formEl(form, 'expShared').checked;
+    const share = parseFloat(formEl(form, 'splitAmount').value);
+    const spent = shared && share > 0 ? share : amount;
+    const date = parseYmd(day);
+    return {
+        expenseName, date,
+        category: formEl(form, 'expCategory').value,
+        amount: spent, originalAmount: amount,
+        month: monthName(date.getMonth()),
+        year: date.getFullYear(),
+        paymentMethod: card ? 'CC - ' + card : payment,
         shared: shared ? 'Yes' : 'No',
-        billingCycle: selectedCard ? getBillingCycle(dateObj, selectedCard) : '',
-        manuallyCategorized: userOverrode,
-        timestamp: new Date()
+        billingCycle: card ? getBillingCycle(date, card) : '',
+        ...(shared && { splitBetween: parseInt(formEl(form, 'splitCount').value) || 2, splitAmount: spent }),
     };
-    if (shared) {
-        docData.splitBetween = parseInt(document.getElementById('splitCount').value) || 2;
-        docData.splitAmount = finalAmount;
-    }
+}
 
-    // Generate the Firestore ID locally so subsequent edits/deletes
-    // (including offline ones) can target the same doc by ID. Firestore's
-    // IndexedDB persistence queues the .set() and replays it on reconnect.
+function addExpense() {
+    const expense = readExpenseForm('');
+    if (!expense) return;
+    const { expenseName, category } = expense;
+    saveLastUsedDate(formEl('', 'expDate').value);
+
+    // Choosing another category than the suggested one teaches the suggestions.
+    const suggested = autoCategory(expenseName);
+    expense.manuallyCategorized = !!suggested && category !== suggested;
+    if (expense.manuallyCategorized) logManualCategory(expenseName, category);
+
+    // The ID is made here, so an edit or delete can target the expense before
+    // it has reached the server.
     const docRef = getCollection().doc();
-    allExpenses.unshift({ id: docRef.id, ...docData });
-    sortExpenses();
-    buildRagIndex();
-    renderRecent();
-    renderGoals();
+    allExpenses.push({ ...expense, id: docRef.id, timestamp: new Date() });
+    expensesChanged();
+    syncInBackground(docRef.set({ ...expense, timestamp: firebase.firestore.FieldValue.serverTimestamp() }));
 
-    noteWrite();
-    docRef.set({
-        ...docData,
-        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-    }).catch(err => {
-        // Note: while offline, this promise stays pending (does NOT reject)
-        // because Firestore queues the write. It only rejects on real errors
-        // like permission denied.
-        toast('Sync failed: ' + err.message, 'error');
-        console.error(err);
-    });
-
-    // If there are queued items, advance to the next one
+    resetForm();
     if (_formQueue.length > 0) {
-        const next = _formQueue.shift();
         toast('Saved! Next expense…', 'success');
-        resetForm();
-        populateFormFromParsed(next);
+        fillForm(_formQueue.shift());
         updateQueueUI();
         setTimeout(() => document.getElementById('expName').focus(), 80);
     } else {
-        const wasQueue = _formQueueTotal > 1;
-        toast(wasQueue ? 'All expenses saved!' : 'Expense added!', 'success');
-        resetForm();
-        resetQueueUI();
+        toast(_formQueueTotal > 1 ? 'All expenses saved!' : 'Expense added!', 'success');
         closeFormSheet();
         // Pace nudge overrides the "added" toast only when there's a goal signal.
         notifyGoalAfterLog(category);
     }
 }
 
-/* ═══════════════════════════════════════════════════
-   FORM HELPERS
-   ═══════════════════════════════════════════════════ */
 function resetForm() {
-    document.getElementById('expName').value = '';
-    lastAutoSuggestedCategory = null;
     _paymentUserSet = false;
+    document.getElementById('expName').value = '';
     document.getElementById('expAmount').value = '';
     document.getElementById('expCategory').selectedIndex = 0;
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    document.getElementById('expDate').value = getLastUsedDate() || todayStr;
+    document.getElementById('expDate').value = getLastUsedDate() || localYmd();
     document.getElementById('expShared').checked = false;
-    const lastCard = getLastSelectedCard();
-    if (lastCard) {
-        const radio = document.querySelector(`input[name="cardType"][value="${lastCard}"]`);
-        if (radio) radio.checked = true;
-    } else {
-        const first = document.querySelector('input[name="cardType"]');
-        if (first) first.checked = true;
-    }
+    checkCard('', getLastSelectedCard());
     toggleShared();
     applyPaymentSuggestion();
     updateBillingInfo();
 }
-function toggleShared() {
-    const s = document.getElementById('expShared').checked;
-    document.getElementById('splitFields').classList.toggle('show', s);
-    if (s) updateSplit();
-}
-function updateSplit() {
-    const a = parseFloat(document.getElementById('expAmount').value) || 0;
-    const c = parseInt(document.getElementById('splitCount').value) || 2;
-    const sp = c > 0 ? (a / c) : 0;
-    document.getElementById('splitAmount').value = sp.toFixed(2);
-    document.getElementById('splitInfo').textContent = a > 0 ? `₹${a.toFixed(2)} ÷ ${c} = ₹${sp.toFixed(2)}` : '';
-}
-function updateBillingInfo() {
-    const p = document.getElementById('expPayment').value;
-    const d = document.getElementById('expDate').value;
-    const el = document.getElementById('billingInfo');
-    const cp = document.getElementById('cardPicker');
-    if (p === 'Credit card' && d) {
-        const card = document.querySelector('input[name="cardType"]:checked')?.value || null;
-        el.textContent = describeBillingCycle(new Date(d + 'T00:00:00'), card);
-        el.style.display = 'block';
-        cp.style.display = 'block';
-    } else {
-        el.style.display = 'none';
-        cp.style.display = 'none';
+
+/* ── Edit / delete ── */
+// An old expense can have a category or card that has since been removed. Offer
+// it anyway, or saving would quietly change it to something else.
+function selectOrAdd(select, value) {
+    if (value && !Array.from(select.options).some(o => o.value === value)) {
+        select.insertAdjacentHTML('beforeend', optionsHtml([value]));
     }
+    select.value = value;
 }
 
-function toggleEditShared() {
-    const s = document.getElementById('editExpShared').checked;
-    document.getElementById('editSplitFields').classList.toggle('show', s);
-    if (s) updateEditSplit();
+function openEditModal(expenseId) {
+    const expense = allExpenses.find(e => e.id === expenseId);
+    if (!expense) return;
+    editingExpenseId = expenseId;
+    const shared = expense.shared === 'Yes';
+
+    applyUserProfile(); // drops options added for an earlier expense
+    document.getElementById('editExpName').value = expense.expenseName || '';
+    document.getElementById('editExpAmount').value = shared && expense.originalAmount || expense.amount;
+    document.getElementById('editExpDate').value = localYmd(expense.date);
+    selectOrAdd(document.getElementById('editExpCategory'), expense.category || '');
+    selectOrAdd(document.getElementById('editExpPayment'), expense.paymentMethod || '');
+
+    document.getElementById('editExpShared').checked = shared;
+    document.getElementById('editSplitCount').value = expense.splitBetween || 2;
+    toggleShared('edit');
+    if (shared) document.getElementById('editSplitAmount').value = expense.splitAmount || expense.amount;
+
+    updateBillingInfo('edit');
+    document.getElementById('editExpenseModal').classList.add('show');
 }
-function updateEditSplit() {
-    const a = parseFloat(document.getElementById('editExpAmount').value) || 0;
-    const c = parseInt(document.getElementById('editSplitCount').value) || 2;
-    const sp = c > 0 ? (a / c) : 0;
-    document.getElementById('editSplitAmount').value = sp.toFixed(2);
-    document.getElementById('editSplitInfo').textContent = a > 0 ? `₹${a.toFixed(2)} ÷ ${c} = ₹${sp.toFixed(2)}` : '';
+
+function closeEditModal() {
+    document.getElementById('editExpenseModal').classList.remove('show');
+    editingExpenseId = null;
 }
-function updateEditBillingInfo() {
-    const p = document.getElementById('editExpPayment').value;
-    const d = document.getElementById('editExpDate').value;
-    const el = document.getElementById('editBillingInfo');
-    const cp = document.getElementById('editCardPicker');
-    if (p === 'Credit card' && d) {
-        const card = document.querySelector('input[name="editCardType"]:checked')?.value || null;
-        el.textContent = describeBillingCycle(new Date(d + 'T00:00:00'), card);
-        el.style.display = 'block';
-        cp.style.display = 'block';
-    } else {
-        el.style.display = 'none';
-        cp.style.display = 'none';
+
+function saveEditedExpense() {
+    const id = editingExpenseId;
+    const original = allExpenses.find(e => e.id === id);
+    const changes = original && readExpenseForm('edit');
+    if (!changes) return;
+
+    if (original.category && changes.category !== original.category) {
+        changes.manuallyCategorized = true;
+        logManualCategory(changes.expenseName, changes.category);
     }
+    const card = cardOf(changes.paymentMethod);
+    if (card) saveLastSelectedCard(card);
+
+    allExpenses = allExpenses.map(e => e.id === id ? { ...e, ...changes } : e);
+    expensesChanged();
+    closeEditModal();
+    toast('Expense updated!', 'success');
+    syncInBackground(getCollection().doc(id).update(changes));
 }
+
+function deleteExpenseFromModal() {
+    const id = editingExpenseId;
+    if (!id) return;
+    allExpenses = allExpenses.filter(e => e.id !== id);
+    expensesChanged();
+    closeEditModal();
+    toast('Expense deleted', 'success');
+    syncInBackground(getCollection().doc(id).delete(), 'Delete sync failed');
+}
+
+/* ── What the form's fields set off ── */
+for (const form of FORMS) {
+    for (const id of ['expPayment', 'expDate']) formEl(form, id).addEventListener('change', () => updateBillingInfo(form));
+}
+document.getElementById('expPayment').addEventListener('change', () => { _paymentUserSet = true; });
+document.getElementById('expCategory').addEventListener('change', applyPaymentSuggestion);
+
+let _autoCategoryTimer = null;
+document.getElementById('expName').addEventListener('input', function () {
+    clearTimeout(_autoCategoryTimer);
+    _autoCategoryTimer = setTimeout(() => {
+        const category = autoCategory(this.value);
+        if (!category) return;
+        document.getElementById('expCategory').value = category;
+        applyPaymentSuggestion();
+    }, 150);
+});
 
 /* ═══════════════════════════════════════════════════
-   SMART CAPTURE — voice / paste / image → form sheet
+   SMART CAPTURE — voice / paste / photo / share → form sheet
    ═══════════════════════════════════════════════════ */
 
-let voiceRecognition = null;
-let voiceActive = false;
-let holdMode = false;
+// Every way in ends here: read the expenses in `text` or `photo`, fill the form
+// and open it for review.
+async function captureExpense({ text, photo }) {
+    try {
+        let parsed;
+        if (photo) {
+            setCaptureStatus('Compressing image…');
+            const image = await shrinkPhoto(photo);
+            setCaptureStatus('Parsing image…');
+            parsed = await parseExpenseImage(image);
+        } else {
+            setCaptureStatus('Parsing…');
+            parsed = await parseExpenseText(text);
+        }
+        const items = (Array.isArray(parsed) ? parsed : [parsed]).filter(Boolean);
+        if (items.length === 0) throw new Error('no expense found');
+        const status = reviewExpenses(items);
+        closePasteZone();
+        openFormSheet();
+        setCaptureStatus(status, 'success');
+    } catch (err) {
+        setCaptureStatus(`Could not read ${photo ? 'the image' : 'that'}: ${err.message || 'try again'}`, 'error');
+        console.error(err);
+    }
+}
+
+function setCaptureStatus(msg, type) {
+    const el = document.getElementById('captureStatus');
+    el.textContent = msg;
+    el.className = 'capture-status show' + (type ? ' ' + type : '');
+}
+
+/* ── Review: one expense, or a queue of them ── */
+let _formQueue = [];             // still to review after the one in the form
+let _formQueueTotal = 0;
+
+// Puts what was read into the form. Returns the status line to show.
+function reviewExpenses(items) {
+    resetForm();
+    const sameMethod = new Set(items.map(i => (i.paymentMethod || '').toLowerCase())).size === 1;
+    _formQueue = sameMethod ? [] : items.slice(1);
+    _formQueueTotal = sameMethod ? 1 : items.length;
+    updateQueueUI();
+
+    if (_formQueue.length > 0) {
+        fillForm(items[0]);
+        return queueStatus();
+    }
+    if (items.length === 1) {
+        fillForm(items[0]);
+        return 'Form filled — review and submit';
+    }
+    // Paid the same way: one line item with the total.
+    const name = items.map(i => i.name || 'Expense').join(', ');
+    const amount = items.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
+    fillForm({ ...items[0], name: name.length > 60 ? name.slice(0, 57) + '…' : name, amount });
+    return `${items.length} items consolidated (₹${amount}) — review and submit`;
+}
+
+const queueStatus = () => _formQueue.length > 0
+    ? `Expense ${_formQueueTotal - _formQueue.length} of ${_formQueueTotal} — review and save`
+    : 'Last expense — review and save';
+
+function updateQueueUI() {
+    const left = _formQueue.length;
+    const several = _formQueueTotal > 1;
+    document.getElementById('expenseSheetTitle').textContent =
+        several ? `Expense ${_formQueueTotal - left} of ${_formQueueTotal}` : 'Add Expense';
+    document.getElementById('submitBtn').textContent =
+        !several ? 'Add Expense' : left > 0 ? `Save & Next (${left} left)` : 'Save (last one)';
+}
+
+const findOption = (select, value) => Array.from(select.options).find(o => o.value.toLowerCase() === String(value).trim().toLowerCase());
+
+function fillForm({ name, amount, date, category, paymentMethod }) {
+    if (name) document.getElementById('expName').value = name;
+    if (amount > 0) document.getElementById('expAmount').value = amount;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) document.getElementById('expDate').value = date;
+
+    const categorySelect = document.getElementById('expCategory');
+    const categoryOption = category && findOption(categorySelect, category);
+    if (categoryOption) categorySelect.value = categoryOption.value;
+
+    if (paymentMethod) {
+        const card = cardOf(paymentMethod);
+        const paySelect = document.getElementById('expPayment');
+        const payOption = findOption(paySelect, card ? 'Credit card' : paymentMethod);
+        if (payOption) paySelect.value = payOption.value;
+        if (card) selectCardRadio(card);
+        _paymentUserSet = true;
+    } else if (category) {
+        applyPaymentSuggestion();
+    }
+    updateBillingInfo();
+}
+
+// Checks the card closest to `name`. With no match the last-used card stays.
+const CC_GENERIC_WORDS = new Set(['card', 'credit', 'cc', 'creditcard']);
+function selectCardRadio(name) {
+    const target = name.toLowerCase().trim();
+    const cards = getCardNames();
+    let match = cards.find(c => c.toLowerCase() === target);
+    // Not for "card" or "credit": those are part of too many names.
+    if (!match && !CC_GENERIC_WORDS.has(target) && target.length >= 3) {
+        match = cards.find(c => c.toLowerCase().includes(target) || target.includes(c.toLowerCase()));
+    }
+    if (match && checkCard('', match)) saveLastSelectedCard(match);
+}
+
+/* ── Form sheet ── */
+function openFormSheet() {
+    document.getElementById('expenseSheet').classList.add('show');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => document.getElementById('expName').focus(), 80);
+}
+
+// Closing it midway drops the expenses still queued.
+function closeFormSheet() {
+    document.getElementById('expenseSheet').classList.remove('show');
+    document.body.style.overflow = '';
+    _formQueue = [];
+    _formQueueTotal = 0;
+    updateQueueUI();
+}
+
+/* ── Voice: tap to start and stop, or hold to talk ── */
+const HOLD_THRESHOLD = 400; // ms
+let dictation = null;       // while listening
 let holdTimer = null;
-let _lastTranscript = '';
-let _userStopped = false;        // true only when user explicitly taps stop
-let _pendingFinalize = false;    // guards against double-finalize (onend + safety timeout)
-let _finalizeTimer = null;       // safety timeout for browsers that never fire onend
-let _formQueue = [];             // sequential review queue for multi-payment expenses
-let _formQueueTotal = 0;         // total items in current queue batch
-
-const HOLD_THRESHOLD = 400; // ms — longer press = hold-to-talk
-
-/* ── Permission modal ── */
-function showPermissionModal(type) {
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const isAndroid = /Android/.test(navigator.userAgent);
-    const titles = { mic: 'Microphone access denied', camera: 'Camera access denied' };
-    let body = '';
-    if (type === 'mic') {
-        if (isIOS) body = 'Go to Settings → Privacy & Security → Microphone and enable access for this app.';
-        else if (isAndroid) body = 'Tap the lock icon in the address bar → Permissions → Microphone → Allow.';
-        else body = 'Please allow microphone access in your browser settings and reload.';
-    } else {
-        if (isIOS) body = 'Go to Settings → Privacy & Security → Camera and enable access for this app.';
-        else if (isAndroid) body = 'Tap the lock icon in the address bar → Permissions → Camera → Allow.';
-        else body = 'Please allow camera access in your browser settings and reload.';
-    }
-    document.getElementById('permModalTitle').textContent = titles[type] || 'Permission required';
-    document.getElementById('permModalBody').textContent = body;
-    document.getElementById('permModal').style.display = 'flex';
-}
-
-function closePermModal() {
-    document.getElementById('permModal').style.display = 'none';
-}
-
-function openDeviceSettings() {
-    closePermModal();
-    // iOS Safari/PWA: app-settings: opens the Settings app
-    if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
-        window.location.href = 'app-settings:';
-    }
-    // Android: no reliable URL scheme — instructions already shown in modal
-}
-
-/* ── Photo CTA with permission check ── */
-function handlePhotoCTA() {
-    // Click must be synchronous — async/await breaks the iOS user-gesture chain
-    document.getElementById('imageCapture').click();
-    // Background check: show modal if camera is already denied
-    if (navigator.permissions) {
-        navigator.permissions.query({ name: 'camera' })
-            .then(r => { if (r.state === 'denied') showPermissionModal('camera'); })
-            .catch(() => {});
-    }
-}
-
-/* ── Float animation ── */
-function startFloatAnimation() {
-    const items = [
-        { id: 'micFloat', phase: 0 },
-        { id: 'arcPhoto', phase: Math.PI * 0.5 },
-        { id: 'arcPaste', phase: Math.PI },
-        { id: 'arcForm', phase: Math.PI * 1.5 },
-    ];
-    const baseFreq = 0.10; // Hz
-    const ampY = 9, ampX = 5;
-
-    function tick(t) {
-        const s = t / 1000;
-        items.forEach(({ id, phase }) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const fy = ampY * Math.sin(2 * Math.PI * baseFreq * s + phase)
-                + ampY * 0.28 * Math.sin(2 * Math.PI * baseFreq * 2.3 * s + phase * 1.2);
-            const fx = ampX * Math.sin(2 * Math.PI * baseFreq * 1.4 * s + phase + 0.9);
-            el.style.setProperty('--fx', fx.toFixed(2) + 'px');
-            el.style.setProperty('--fy', fy.toFixed(2) + 'px');
-        });
-        requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-}
+let holding = false;
 
 function initMicBtn() {
     const btn = document.getElementById('micBtn');
@@ -1663,204 +1552,61 @@ function initMicBtn() {
     btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         btn.setPointerCapture(e.pointerId);
-
-        if (voiceActive && !holdMode) {
-            // Toggle mode: second tap stops
-            stopVoiceAndProcess();
-            return;
-        }
-
-        if (!voiceActive) {
-            holdMode = false;
-            startVoiceRecognition();
-            holdTimer = setTimeout(() => {
-                holdMode = true;
-                setMicStatus('Hold… release to stop');
-            }, HOLD_THRESHOLD);
-        }
+        if (dictation) { stopVoice(); return; }
+        startVoice();
+        holdTimer = setTimeout(() => {
+            if (!dictation) return;
+            holding = true;
+            setMicStatus('Hold… release to stop');
+        }, HOLD_THRESHOLD);
     });
-
     btn.addEventListener('pointerup', () => {
         clearTimeout(holdTimer);
-        if (holdMode && voiceActive) {
-            holdMode = false;
-            stopVoiceAndProcess();
-        }
-        // else: toggle mode — keep recording until next tap
+        if (holding) stopVoice();
     });
+    btn.addEventListener('pointercancel', stopVoice);
+}
 
-    btn.addEventListener('pointercancel', () => {
-        clearTimeout(holdTimer);
-        holdMode = false;
-        if (voiceActive) stopVoiceAndProcess();
+function startVoice() {
+    if (!canDictate()) { setCaptureStatus('Voice not supported in this browser', 'error'); return; }
+    const btn = document.getElementById('micBtn');
+    let heard = false;
+    dictation = startDictation({
+        lang: VOICE_LANGS[currentVoiceLangIdx].code,
+        onStart() {
+            btn.classList.add('listening');
+            if (!heard && !holding) setMicStatus('Listening…');
+        },
+        onText(text) {
+            heard = true;
+            setMicStatus(`"${shorten(text, 80)}"`);
+        },
+        onEnd(text, error) {
+            dictation = null;
+            holding = false;
+            clearTimeout(holdTimer);
+            btn.classList.remove('listening');
+            setMicStatus(text || error ? 'Tap to speak' : 'Nothing heard — try again');
+            if (error === 'not-allowed') showPermissionModal('mic');
+            else if (error) setCaptureStatus('Voice error: ' + error, 'error');
+            if (text) captureExpense({ text });
+        }
     });
 }
 
-// Accumulated transcript fragments across auto-restarts
-let _accumulatedTranscript = '';
-
-function setupVoiceHandlers(rec) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    rec.onstart = () => {
-        voiceActive = true;
-        document.getElementById('micBtn').classList.add('listening');
-        setMicStatus('Listening…');
-    };
-
-    rec.onresult = e => {
-        const finalParts = Array.from(e.results).filter(r => r.isFinal).map(r => r[0].transcript);
-        const interimParts = Array.from(e.results).filter(r => !r.isFinal).map(r => r[0].transcript);
-        const sessionTranscript = [...finalParts, ...interimParts].join(' ').trim();
-        const combined = (_accumulatedTranscript + ' ' + sessionTranscript).trim();
-        if (combined) _lastTranscript = combined;
-        if (_lastTranscript) {
-            const short = _lastTranscript.length > 80 ? _lastTranscript.substring(0, 80) + '…' : _lastTranscript;
-            setMicStatus('"' + short + '"');
-        }
-    };
-
-    rec.onerror = e => {
-        // Recoverable glitches: let onend decide (auto-restart if not user-stopped,
-        // otherwise finalize with whatever transcript we have).
-        if (e.error === 'no-speech' || e.error === 'audio-capture' || e.error === 'aborted') {
-            return;
-        }
-        // Terminal errors: prevent auto-restart and surface error.
-        _userStopped = true;
-        clearTimeout(holdTimer);
-        holdMode = false;
-        if (e.error === 'not-allowed') {
-            showPermissionModal('mic');
-        } else {
-            setCaptureStatus('Voice error: ' + e.error, 'error');
-        }
-    };
-
-    rec.onend = () => {
-        // Auto-restart path: browsers (especially mobile) fire onend prematurely
-        // even with continuous=true. Only restart if the user has NOT tapped stop.
-        if (voiceActive && !_userStopped) {
-            _accumulatedTranscript = _lastTranscript;
-            try {
-                voiceRecognition = new SR();
-                voiceRecognition.lang = VOICE_LANGS[currentVoiceLangIdx].code;
-                voiceRecognition.interimResults = true;
-                voiceRecognition.maxAlternatives = 1;
-                voiceRecognition.continuous = true;
-                setupVoiceHandlers(voiceRecognition);
-                voiceRecognition.start();
-                return;
-            } catch (err) {
-                // Restart failed — fall through to finalize.
-            }
-        }
-        // Terminal end: finalize with whatever transcript was accumulated.
-        // onend fires AFTER any final onresult, so _lastTranscript is populated
-        // by now even for engines that only emit results on stop (e.g. bn-IN).
-        finalizeVoiceCapture();
-    };
-}
-
-function startVoiceRecognition() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-        setCaptureStatus('Voice not supported in this browser', 'error');
-        return;
-    }
-    if (voiceRecognition) return; // already running — ignore duplicate taps
-    _lastTranscript = '';
-    _accumulatedTranscript = '';
-    _userStopped = false;
-    _pendingFinalize = false;
-    clearTimeout(_finalizeTimer);
-    _finalizeTimer = null;
-    voiceRecognition = new SR();
-    voiceRecognition.lang = VOICE_LANGS[currentVoiceLangIdx].code;
-    voiceRecognition.interimResults = true;
-    voiceRecognition.maxAlternatives = 1;
-    voiceRecognition.continuous = true;
-    setupVoiceHandlers(voiceRecognition);
-    try {
-        voiceRecognition.start();
-    } catch (err) {
-        voiceRecognition = null;
-        voiceActive = false;
-        setCaptureStatus('Voice error: ' + (err.message || err), 'error');
-        setMicStatus('Tap to speak');
-    }
-}
-
-function stopVoiceAndProcess() {
-    if (_userStopped) return; // already stopping — ignore repeat taps
-    _userStopped = true;
+function stopVoice() {
     clearTimeout(holdTimer);
-    holdMode = false;
+    holding = false;
+    if (!dictation) return;
     document.getElementById('micBtn').classList.remove('listening');
-    // Keep the current mic status (which may be showing an interim transcript).
-    // Only swap to "Processing…" if we have nothing yet, so the user knows we're
-    // waiting for the engine's final result (critical for bn-IN / hi-IN).
-    if (!_lastTranscript) setMicStatus('Processing…');
-    if (voiceRecognition) {
-        try { voiceRecognition.stop(); } catch (e) { }
-        // Do NOT null voiceRecognition here — onend will fire and finalize.
-    } else {
-        finalizeVoiceCapture();
-        return;
-    }
-    // Safety net: if the engine never fires onend (seen on some iOS Safari
-    // versions), finalize after 2.5s so the UI never hangs on "Processing…".
-    clearTimeout(_finalizeTimer);
-    _finalizeTimer = setTimeout(() => {
-        if (!_pendingFinalize) finalizeVoiceCapture();
-    }, 2500);
+    setMicStatus('Processing…');
+    dictation.stop();
 }
 
-function finalizeVoiceCapture() {
-    if (_pendingFinalize) return;
-    _pendingFinalize = true;
-    clearTimeout(_finalizeTimer);
-    _finalizeTimer = null;
-    voiceActive = false;
-    voiceRecognition = null;
-    document.getElementById('micBtn').classList.remove('listening');
-    const transcript = (_lastTranscript || '').trim();
-    if (transcript) {
-        processVoiceTranscript(transcript);
-    } else {
-        setMicStatus('Nothing heard — try again');
-    }
-}
-
-async function processVoiceTranscript(transcript) {
-    _lastTranscript = '';
-    _accumulatedTranscript = '';
-    const short = transcript.length > 50 ? transcript.substring(0, 50) + '…' : transcript;
-    setMicStatus('"' + short + '"');
-    setCaptureStatus('Parsing…');
-    try {
-        const parsed = await callGeminiParseText(transcript);
-        const direct = await handleParsedExpenses(parsed);
-        if (!direct) {
-            openFormSheet();
-            // Don't override status if queue UI already set it
-            if (_formQueueTotal <= 1) {
-                setCaptureStatus('Form filled — review and submit', 'success');
-            }
-        }
-        setMicStatus('Tap to speak');
-    } catch (err) {
-        console.error(err);
-        setCaptureStatus('Could not parse: ' + (err.message || 'try again'), 'error');
-        setMicStatus('Tap to speak');
-    } finally {
-        _pendingFinalize = false;
-    }
-}
+const shorten = (text, max) => text.length > max ? text.slice(0, max) + '…' : text;
 
 function setMicStatus(msg) {
-    const el = document.getElementById('micStatus');
-    if (el) el.textContent = msg;
+    document.getElementById('micStatus').textContent = msg;
 }
 
 /* ── Paste sheet ── */
@@ -1874,118 +1620,86 @@ function closePasteZone() {
     document.getElementById('pasteInput').value = '';
 }
 
-function handlePasteSheetClick(event) {
-    if (event.target.id === 'pasteSheet') closePasteZone();
-}
-
-function initPasteZone() {
-    document.getElementById('pasteInput').addEventListener('paste', async e => {
-        const items = e.clipboardData?.items;
-        if (!items) return;
-        for (const item of items) {
-            if (item.type.startsWith('image/')) {
-                e.preventDefault();
-                const file = item.getAsFile();
-                if (!file) continue;
-                setCaptureStatus('Compressing image…');
-                try {
-                    const { base64, mimeType } = await compressImageFile(file);
-                    setCaptureStatus('Parsing image…');
-                    const parsed = await callGeminiParseImage(base64, mimeType);
-                    populateFormFromParsed(parsed);
-                    closePasteZone();
-                    openFormSheet();
-                    setCaptureStatus('Form filled from image — review and submit', 'success');
-                } catch (err) {
-                    console.error(err);
-                    setCaptureStatus('Image error: ' + (err.message || 'try again'), 'error');
-                }
-                return;
-            }
-        }
-    });
-}
-
 async function parsePastedText() {
     const text = document.getElementById('pasteInput').value.trim();
     if (!text) { setCaptureStatus('Paste some text first', 'error'); return; }
     const btn = document.getElementById('parsePasteBtn');
     btn.disabled = true; btn.textContent = 'Parsing…';
-    try {
-        const parsed = await callGeminiParseText(text);
-        await handleParsedExpenses(parsed);
-        closePasteZone();
-        openFormSheet();
-        if (_formQueueTotal <= 1) {
-            setCaptureStatus('Form filled — review and submit', 'success');
-        }
-    } catch (e) {
-        console.error('Parse error:', e);
-        setCaptureStatus('Could not parse: ' + (e.message || 'unknown error'), 'error');
-    } finally {
-        btn.disabled = false; btn.textContent = 'Parse →';
-    }
+    await captureExpense({ text });
+    btn.disabled = false; btn.textContent = 'Parse →';
 }
 
-/* ── Image capture ── */
+function initPasteZone() {
+    document.getElementById('pasteInput').addEventListener('paste', e => {
+        const photo = Array.from(e.clipboardData?.items || []).find(i => i.type.startsWith('image/'))?.getAsFile();
+        if (!photo) return;
+        e.preventDefault();
+        captureExpense({ photo });
+    });
+}
+
+/* ── Photo ── */
+function handlePhotoCTA() {
+    // Click must be synchronous — async/await breaks the iOS user-gesture chain
+    document.getElementById('imageCapture').click();
+    // Background check: show modal if camera is already denied
+    navigator.permissions?.query({ name: 'camera' })
+        .then(r => { if (r.state === 'denied') showPermissionModal('camera'); })
+        .catch(() => {});
+}
+
 async function handleImageCapture(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    setCaptureStatus('Compressing image…');
-    try {
-        const { base64, mimeType } = await compressImageFile(file);
-        setCaptureStatus('Parsing image…');
-        const parsed = await callGeminiParseImage(base64, mimeType);
-        populateFormFromParsed(parsed);
-        openFormSheet();
-        setCaptureStatus('Form filled from image — review and submit', 'success');
-    } catch (e) {
-        console.error('Image parse error:', e);
-        setCaptureStatus('Image error: ' + (e.message || 'unknown'), 'error');
-    } finally {
-        event.target.value = '';
-    }
+    const input = event.target;
+    if (input.files[0]) await captureExpense({ photo: input.files[0] });
+    input.value = ''; // so the same photo can be picked again
 }
 
-function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(',')[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-    });
+/* ── Shared from another app: sw.js stored it, then opened the page ── */
+async function checkIncomingShare() {
+    if (!new URLSearchParams(window.location.search).has('incoming-share')) return;
+    history.replaceState({}, '', window.location.pathname);
+    const cache = await caches.open('share-incoming-v1');
+    const image = await cache.match('shared-image');
+    const text = await cache.match('shared-text');
+    await Promise.all([cache.delete('shared-image'), cache.delete('shared-text')]);
+    if (image) captureExpense({ photo: await image.blob() });
+    else if (text) captureExpense({ text: await text.text() });
 }
 
-function compressImageFile(file, maxDim = 1024, quality = 0.8) {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-            URL.revokeObjectURL(img.src);
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-                const s = maxDim / Math.max(w, h);
-                w = Math.round(w * s);
-                h = Math.round(h * s);
-            }
-            const c = document.createElement('canvas');
-            c.width = w; c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve({ base64: c.toDataURL('image/jpeg', quality).split(',')[1], mimeType: 'image/jpeg' });
-        };
-        img.onerror = reject;
-        img.src = URL.createObjectURL(file);
-    });
+/* ── Permission modal ── */
+function showPermissionModal(type) {
+    const name = type === 'mic' ? 'Microphone' : 'Camera';
+    const body = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        ? `Go to Settings → Privacy & Security → ${name} and enable access for this app.`
+        : /Android/.test(navigator.userAgent)
+            ? `Tap the lock icon in the address bar → Permissions → ${name} → Allow.`
+            : `Please allow ${name.toLowerCase()} access in your browser settings and reload.`;
+    document.getElementById('permModalTitle').textContent = `${name} access denied`;
+    document.getElementById('permModalBody').textContent = body;
+    document.getElementById('permModal').style.display = 'flex';
 }
 
+function closePermModal() {
+    document.getElementById('permModal').style.display = 'none';
+}
+
+function openDeviceSettings() {
+    closePermModal();
+    // iOS only. Android has no URL for this; the steps are in the dialog.
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent)) window.location.href = 'app-settings:';
+}
+
+/* ═══════════════════════════════════════════════════
+   AI — text or image → expense(s), and the advisor's calls
+   ═══════════════════════════════════════════════════ */
 function buildParseSystemInstruction() {
     const categories = (userProfile?.categories || DEFAULT_CATEGORIES).join(', ');
-    const payments = (userProfile?.paymentMethods || userProfile?.payments || DEFAULT_PAYMENTS).join(', ');
+    const payments = (userProfile?.paymentMethods || DEFAULT_PAYMENTS).join(', ');
     const ccNames = userProfile?.creditCards || [];
-    const last4Lines = ((userProfile && userProfile.cardDetails) || [])
+    const last4Lines = (userProfile?.cardDetails || [])
         .filter(c => c && /^\d{4}$/.test(c.last4 || '') && ccNames.includes(c.name))
         .map(c => `${c.name} ends in ${c.last4}`);
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const todayStr = localYmd();
     const ccBlock = ccNames.length
         ? `\n\nCREDIT CARD EXTRACTION (CRITICAL):\nThe user has these credit cards: ${ccNames.join(', ')}.\n- If the input mentions a specific card by name (exact, partial, or fuzzy — e.g. "neu", "neucard", "HDFC neu", "sapphiro", "saph", "on the sapphiro"), set paymentMethod to "CC - <CardName>" using the EXACT casing from the list above.\n- If the input mentions a credit card / CC / "card" generally without naming one, set paymentMethod to "Credit card" (the app will default to the last-used card).\n- Do NOT invent a card name that isn't in the list. If unsure, use "Credit card".${last4Lines.length ? `\n- Card numbers: ${last4Lines.join('; ')}. If the input shows masked card digits (e.g. "XX1234", "ending 1234"), use the card with those last 4 digits.` : ''}`
         : '';
@@ -2031,563 +1745,88 @@ OTHER RULES:
 - Map Indic expense words to English categories, e.g. খাবার/खाना→Eating out, ভাড়া/किराया→Auto/Cab, সবজি/सब्जी→Groceries, ওষুধ/दवाई→Medical expenses, জামাকাপড়/कपड़े→Clothes, বিদ্যুৎ/बिजली→Electricity, পেট্রোল/पेट्रोल→Bike.`;
 }
 
-// Counts distinct amount-like tokens (Arabic + Devanagari + Bengali numerals)
-// Used to route multi-expense inputs to the stronger 70B model on first try.
-// Map Devanagari (०-९) and Bengali (০-৯) digits to ASCII so amount
-// parsing works for vernacular input.
+// Hindi (०-९) and Bengali (০-৯) digits as ASCII.
 function indicDigitsToAscii(s) {
     return s
         .replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x0966))
         .replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x09E6));
 }
 
+// How many amounts the text seems to mention, in any of the three scripts.
 function countAmountMentions(text) {
     if (!text) return 0;
     const matches = text.match(/[0-9०-९০-৯]+(?:[.,][0-9०-९০-৯]+)?/g) || [];
     return matches.filter(m => parseInt(indicDigitsToAscii(m).replace(/\D/g, ''), 10) >= 5).length;
 }
 
-async function callGeminiParseText(text) {
+async function parseExpenseText(text) {
     const system = buildParseSystemInstruction() + ragBuildFewShot(text);
     return applyCardLast4Match(await callExpenseLLM(text, system, true), text);
 }
 
-async function callGeminiParseImage(base64Data, mimeType) {
+function parseExpenseImage(image) {
     const system = buildParseSystemInstruction() + ragBuildRecentContext();
-    const dataUrl = `data:${mimeType || 'image/jpeg'};base64,${base64Data}`;
-    return callExpenseLLM('Extract expense details from this image.', system, true, dataUrl);
+    return callExpenseLLM('Extract expense details from this image.', system, true, image);
 }
 
-async function callExpenseLLM(prompt, system, isJson, base64Image, retry = true) {
-    // Routing: use the strong 70B model on first try for
-    //   (a) Indic / code-mixed input (8B is weak at Hindi/Bengali), and
-    //   (b) multi-expense utterances (8B tends to collapse to one item).
-    // Everyone else starts on fast Groq 8B (llama-3.1-8b-instant) and falls back to 70B on failure.
-    let useStrongFirst = false;
-    let useIndic = false;
-    let effectiveSystem = system;
-    if (!base64Image && isJson) {
-        const langInfo = detectLanguageWithConfidence(prompt);
-        const amountCount = countAmountMentions(prompt);
-        if (langInfo.lang === 'indic') {
-            useIndic = true;
-            effectiveSystem = system + '\n\nIMPORTANT: The input is in an Indian language (Hindi/Bengali) or code-mixed with English. Always return JSON field values in English.';
-        } else if (amountCount >= 2) {
-            useStrongFirst = true;
-        }
-    }
+const FAST_MODEL = { provider: 'groq', model: 'llama-3.1-8b-instant' };
+const STRONG_MODEL = { provider: 'groq', model: 'llama-3.3-70b-versatile' };
+const INDIC_MODEL = { provider: 'cerebras', model: 'gpt-oss-120b' };
 
-    let provider, model;
-    if (base64Image) {
-        provider = 'groq';
-        model = 'meta-llama/llama-4-scout-17b-16e-instruct';
-    } else if (useIndic) {
-        // Indic/code-mixed → Cerebras GPT-OSS-120B: large, fast, free-tier, and a
-        // currently-live Cerebras model (their qwen-3-32b was deprecated 2026-02).
-        // Falls over to Groq 70B automatically if Cerebras is unavailable.
-        provider = 'cerebras';
-        model = 'gpt-oss-120b';
-    } else if (useStrongFirst || !retry) {
-        provider = 'groq';
-        model = 'llama-3.3-70b-versatile';
-    } else {
-        provider = 'groq';
-        model = 'llama-3.1-8b-instant';
-    }
-
-    const res = await fetch(EXPENSES_LLM_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, system: effectiveSystem, isJson, provider, model, max_tokens: 768, ...(base64Image && { base64Image }) })
-    });
-    let content;
-    if (!res.ok) {
-        let data; try { data = await res.json(); } catch { data = { error: `HTTP ${res.status}` }; }
-        const msg = data.error || '';
-        // Any non-image first-try failure → retry with strong Groq model.
-        if (retry && !base64Image) {
-            console.warn(`[${provider}] HTTP ${res.status} — falling back to Groq 70B:`, msg);
-            return callExpenseLLM(prompt, system, isJson, null, false);
-        }
-        throw new Error(msg || `HTTP ${res.status}`);
-    }
-    content = (await res.json()).content;
-
-    if (!isJson) return content;
-    const parsed = tryParseJson(content);
-    if (parsed !== undefined) return parsed;
-
-    // JSON parse failed. Retry once on Groq 70B before giving up.
-    if (retry && !base64Image) {
-        console.warn(`[${provider}] Non-JSON response — falling back to Groq 70B`);
-        return callExpenseLLM(prompt, system, isJson, null, false);
-    }
-    throw new Error('Model did not return valid JSON: ' + String(content).substring(0, 120));
+// The fast model is weak at Hindi and Bengali, and tends to fold several
+// expenses into one.
+function pickModel(text) {
+    if (detectLanguageWithConfidence(text).lang === 'indic') return INDIC_MODEL;
+    return countAmountMentions(text) >= 2 ? STRONG_MODEL : FAST_MODEL;
 }
 
-function tryParseJson(content) {
-    if (content == null) return undefined;
-    if (typeof content === 'object') return content;
-    try { return JSON.parse(content); } catch {}
-    const clean = content.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
-    const match = clean.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
-    if (match) {
-        try { return JSON.parse(match[1]); } catch {}
+// isJson: `prompt` is an expense to read, not a question to answer in words.
+async function callExpenseLLM(prompt, system, isJson, image) {
+    const request = { prompt, system, isJson, image, maxTokens: 768 };
+    if (image) return requestLLM({ ...request, model: VISION_MODEL });
+
+    const choice = isJson ? pickModel(prompt) : FAST_MODEL;
+    if (choice === INDIC_MODEL) {
+        request.system += '\n\nIMPORTANT: The input is in an Indian language (Hindi/Bengali) or code-mixed with English. Always return JSON field values in English.';
     }
-    return undefined;
-}
-
-function populateFormFromParsed(parsed) {
-    if (!parsed) return;
-    if (parsed.name) document.getElementById('expName').value = parsed.name;
-    if (parsed.amount && parsed.amount > 0) document.getElementById('expAmount').value = parsed.amount;
-    if (parsed.date) document.getElementById('expDate').value = parsed.date;
-    // Category
-    if (parsed.category) {
-        const sel = document.getElementById('expCategory');
-        const opt = Array.from(sel.options).find(o => o.value.toLowerCase() === parsed.category.toLowerCase());
-        if (opt) sel.value = opt.value;
-    }
-    // Payment method — handle "CC - <CardName>" by routing to Credit card + selecting the matching radio
-    if (parsed.paymentMethod) {
-        const raw = String(parsed.paymentMethod).trim();
-        const sel = document.getElementById('expPayment');
-        const isCC = /^cc\s*-\s*/i.test(raw);
-        if (isCC) {
-            const ccOpt = Array.from(sel.options).find(o => o.value.toLowerCase() === 'credit card');
-            if (ccOpt) sel.value = ccOpt.value;
-            const cardName = raw.replace(/^cc\s*-\s*/i, '').trim();
-            selectCardRadio(cardName);
-        } else {
-            const opt = Array.from(sel.options).find(o => o.value.toLowerCase() === raw.toLowerCase());
-            if (opt) sel.value = opt.value;
-        }
-        _paymentUserSet = true;
-    } else if (parsed.category) {
-        applyPaymentSuggestion();
-    }
-    updateBillingInfo();
-}
-
-// Select the credit-card radio matching `cardName` (case-insensitive, fuzzy contains).
-// Falls back to last-used card (already set by resetForm) if no match — no-op in that case.
-const CC_GENERIC_WORDS = new Set(['card', 'credit', 'cc', 'creditcard']);
-function selectCardRadio(cardName) {
-    if (!cardName) return;
-    const radios = document.querySelectorAll('input[name="cardType"]');
-    if (!radios.length) return;
-    const target = cardName.toLowerCase().trim();
-    if (!target) return;
-    let match = Array.from(radios).find(r => r.value.toLowerCase() === target);
-    // Skip fuzzy matching for generic words ("card", "credit") that match too aggressively
-    if (!match && !CC_GENERIC_WORDS.has(target) && target.length >= 3) {
-        match = Array.from(radios).find(r => {
-            const v = r.value.toLowerCase();
-            return v.includes(target) || (target.length > v.length && target.includes(v));
-        });
-    }
-    if (match) {
-        match.checked = true;
-        saveLastSelectedCard(match.value);
-    }
-}
-
-/* ── Direct-add (multi-expense from parsed array) ── */
-function addExpenseDirect(item) {
-    const dateStr = item.date || (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
-    const dateObj = new Date(dateStr + 'T00:00:00');
-    const docData = {
-        expenseName: item.name || 'Expense',
-        category: item.category || (userProfile?.categories?.[0] || 'Other'),
-        amount: item.amount || 0,
-        originalAmount: item.amount || 0,
-        date: dateObj,
-        month: dateObj.toLocaleString('en', { month: 'long' }),
-        year: dateObj.getFullYear(),
-        paymentMethod: item.paymentMethod || (userProfile?.payments?.[0] || 'UPI'),
-        shared: 'No',
-        billingCycle: '',
-        timestamp: new Date()
-    };
-    const docRef = getCollection().doc();
-    allExpenses.unshift({ id: docRef.id, ...docData });
-    renderGoals();
-    notifyGoalAfterLog(docData.category);
-    noteWrite();
-    docRef.set({
-        ...docData,
-        timestamp: firebase.firestore.FieldValue.serverTimestamp()
-    }).catch(err => console.error('Sync failed:', err));
-}
-
-// Returns true if it handled the result directly (no form sheet needed)
-async function handleParsedExpenses(parsed) {
-    const items = Array.isArray(parsed) ? parsed : [parsed];
-    if (items.length === 1) {
-        populateFormFromParsed(items[0]);
-        return false; // caller should open form sheet
-    }
-
-    // Check if all items share the same payment method
-    const methods = new Set(items.map(i => (i.paymentMethod || '').toLowerCase()));
-    if (methods.size <= 1) {
-        // Same payment method → consolidate into a single line item
-        const consolidated = {
-            name: items.map(i => i.name || 'Expense').join(', '),
-            amount: items.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0),
-            category: items[0].category,
-            date: items[0].date,
-            paymentMethod: items[0].paymentMethod
-        };
-        // Truncate name if too long
-        if (consolidated.name.length > 60) {
-            consolidated.name = consolidated.name.substring(0, 57) + '…';
-        }
-        populateFormFromParsed(consolidated);
-        setCaptureStatus(`${items.length} items consolidated (₹${consolidated.amount}) — review and submit`, 'success');
-        return false; // caller opens form sheet
-    }
-
-    // Different payment methods → sequential form review
-    _formQueue = items.slice(1); // remaining items after the first
-    _formQueueTotal = items.length;
-    populateFormFromParsed(items[0]);
-    updateQueueUI();
-    return false; // caller opens form sheet
-}
-
-/* ── Queue UI for sequential multi-expense review ── */
-function updateQueueUI() {
-    const btn = document.getElementById('submitBtn');
-    const header = document.querySelector('#expenseSheetPanel .sheet-header h3');
-    if (_formQueue.length > 0) {
-        const current = _formQueueTotal - _formQueue.length;
-        header.textContent = `Expense ${current} of ${_formQueueTotal}`;
-        btn.textContent = `Save & Next (${_formQueue.length} left)`;
-        setCaptureStatus(`Expense ${current} of ${_formQueueTotal} — review and save`, 'success');
-    } else if (_formQueueTotal > 1) {
-        // Last item in queue
-        const current = _formQueueTotal;
-        header.textContent = `Expense ${current} of ${_formQueueTotal}`;
-        btn.textContent = 'Save (last one)';
-        setCaptureStatus(`Last expense — review and save`, 'success');
-    } else {
-        header.textContent = 'Add Expense';
-        btn.textContent = 'Add Expense';
-    }
-}
-
-function resetQueueUI() {
-    _formQueue = [];
-    _formQueueTotal = 0;
-    const btn = document.getElementById('submitBtn');
-    const header = document.querySelector('#expenseSheetPanel .sheet-header h3');
-    header.textContent = 'Add Expense';
-    btn.textContent = 'Add Expense';
-}
-
-/* ── Form sheet ── */
-function openFormSheet() {
-    document.getElementById('expenseSheet').classList.add('show');
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => document.getElementById('expName').focus(), 80);
-}
-
-function closeFormSheet() {
-    document.getElementById('expenseSheet').classList.remove('show');
-    document.body.style.overflow = '';
-    // If user closes mid-queue, discard remaining queued items
-    if (_formQueue.length > 0) {
-        resetQueueUI();
-    }
-}
-
-function handleSheetOverlayClick(e) {
-    if (e.target === document.getElementById('expenseSheet')) closeFormSheet();
-}
-
-function setCaptureStatus(msg, type) {
-    const el = document.getElementById('captureStatus');
-    el.textContent = msg;
-    el.className = 'capture-status show' + (type ? ' ' + type : '');
-}
-
-async function checkIncomingShare() {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has('incoming-share')) return;
-    history.replaceState({}, '', window.location.pathname);
-
-    // Switch to Add tab so user sees the form
-    switchTab('add');
-
     try {
-        const cache = await caches.open('share-incoming-v1');
-
-        const imgRes = await cache.match('shared-image');
-        if (imgRes) {
-            await cache.delete('shared-image');
-            const blob = await imgRes.blob();
-            setCaptureStatus('Compressing image…');
-            const file = new File([blob], 'shared.jpg', { type: blob.type || 'image/jpeg' });
-            const { base64, mimeType } = await compressImageFile(file);
-            setCaptureStatus('Parsing image…');
-            const parsed = await callGeminiParseImage(base64, mimeType);
-            populateFormFromParsed(parsed);
-            openFormSheet();
-            setCaptureStatus('Form filled from shared image — review and submit', 'success');
-            return;
-        }
-
-        const txtRes = await cache.match('shared-text');
-        if (txtRes) {
-            await cache.delete('shared-text');
-            const text = await txtRes.text();
-            if (text) {
-                setCaptureStatus('Processing shared text…');
-                const parsed = await callGeminiParseText(text);
-                populateFormFromParsed(parsed);
-                openFormSheet();
-                setCaptureStatus('Form filled — review and submit', 'success');
-            }
-        }
+        return await requestLLM({ ...request, ...choice });
     } catch (err) {
-        setCaptureStatus('Share error: ' + (err.message || 'try the manual inputs above'), 'error');
-        console.error('Share handling error:', err);
+        if (!err.status && !err.badJson) throw err; // no answer at all: offline
+        console.warn(`[${choice.model}] failed, trying ${STRONG_MODEL.model}:`, err.message);
+        return requestLLM({ ...request, ...STRONG_MODEL });
     }
-}
-
-function blobToBase64(blob) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(',')[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-    });
 }
 
 /* ═══════════════════════════════════════════════════
-   EDIT / DELETE EXPENSE
-   ═══════════════════════════════════════════════════ */
-function openEditModal(expenseId) {
-    const expense = allExpenses.find(e => e.id === expenseId);
-    if (!expense) return;
-    editingExpenseId = expenseId;
-
-    document.getElementById('editExpName').value = expense.expenseName || '';
-    document.getElementById('editExpCategory').value = expense.category || '';
-    const editDate = expense.date instanceof Date ? expense.date : new Date(expense.date);
-    document.getElementById('editExpDate').value = `${editDate.getFullYear()}-${String(editDate.getMonth() + 1).padStart(2, '0')}-${String(editDate.getDate()).padStart(2, '0')}`;
-
-    const editPaySelect = document.getElementById('editExpPayment');
-    const payVal = expense.paymentMethod || '';
-    editPaySelect.value = payVal;
-    if (editPaySelect.value !== payVal && payVal.startsWith('CC - ')) {
-        editPaySelect.value = 'Credit card';
-    }
-
-    const isShared = expense.shared === 'Yes';
-    if (isShared && expense.originalAmount) {
-        document.getElementById('editExpAmount').value = expense.originalAmount;
-    } else {
-        document.getElementById('editExpAmount').value = expense.amount;
-    }
-
-    document.getElementById('editExpShared').checked = isShared;
-    if (isShared) {
-        document.getElementById('editSplitFields').classList.add('show');
-        document.getElementById('editSplitCount').value = expense.splitBetween || 2;
-        document.getElementById('editSplitAmount').value = expense.splitAmount || expense.amount;
-        updateEditSplit();
-    } else {
-        document.getElementById('editSplitFields').classList.remove('show');
-    }
-
-    if (payVal.startsWith('CC - ')) {
-        const cardName = payVal.replace('CC - ', '');
-        const radio = document.querySelector(`input[name="editCardType"][value="${cardName}"]`);
-        if (radio) radio.checked = true;
-    }
-
-    updateEditBillingInfo();
-
-    document.getElementById('editExpenseModal').classList.add('show');
-}
-
-function closeEditModal() {
-    document.getElementById('editExpenseModal').classList.remove('show');
-    editingExpenseId = null;
-}
-
-async function saveEditedExpense() {
-    if (!editingExpenseId) return;
-
-    const name = document.getElementById('editExpName').value.trim();
-    const category = document.getElementById('editExpCategory').value;
-    const payment = document.getElementById('editExpPayment').value;
-    const amount = parseFloat(document.getElementById('editExpAmount').value);
-    const dateStr = document.getElementById('editExpDate').value;
-    const shared = document.getElementById('editExpShared').checked;
-
-    if (!name) { toast('Enter an expense name', 'error'); return; }
-    if (!amount || amount <= 0) { toast('Enter a valid amount', 'error'); return; }
-    if (!dateStr) { toast('Select a date', 'error'); return; }
-
-    const originalExpense = allExpenses.find(e => e.id === editingExpenseId);
-    const originalCategory = originalExpense ? originalExpense.category : null;
-    const categoryChanged = originalCategory && category !== originalCategory;
-    if (categoryChanged) {
-        logManualCategory(name, category);
-    }
-
-    const dateObj = new Date(dateStr + 'T00:00:00');
-    let finalAmount = amount, originalAmount = amount;
-    if (shared) {
-        const s = parseFloat(document.getElementById('editSplitAmount').value);
-        if (s > 0) finalAmount = s;
-    }
-
-    let resolvedPayment = payment;
-    let selectedCard = null;
-    if (payment === 'Credit card') {
-        selectedCard = document.querySelector('input[name="editCardType"]:checked')?.value || 'Card';
-        resolvedPayment = 'CC - ' + selectedCard;
-        saveLastSelectedCard(selectedCard);
-    }
-
-    const btn = document.getElementById('editSaveBtn');
-    btn.disabled = true; btn.textContent = 'Saving...';
-
-    const updateData = {
-        expenseName: name, category, amount: finalAmount, originalAmount,
-        date: dateObj,
-        month: dateObj.toLocaleString('en', { month: 'long' }),
-        year: dateObj.getFullYear(),
-        paymentMethod: resolvedPayment,
-        shared: shared ? 'Yes' : 'No',
-        billingCycle: selectedCard ? getBillingCycle(dateObj, selectedCard) : '',
-    };
-    if (categoryChanged) updateData.manuallyCategorized = true;
-    if (shared) {
-        updateData.splitBetween = parseInt(document.getElementById('editSplitCount').value) || 2;
-        updateData.splitAmount = finalAmount;
-    }
-
-    const idToSave = editingExpenseId;
-    const idx = allExpenses.findIndex(e => e.id === idToSave);
-    if (idx !== -1) {
-        allExpenses[idx] = { ...allExpenses[idx], ...updateData };
-    }
-    sortExpenses();
-    buildRagIndex();
-    renderRecent();
-    refreshAnalytics();
-    renderGoals();
-    closeEditModal();
-    toast('Expense updated!', 'success');
-
-    try {
-        if (!idToSave.startsWith('pending-')) {
-            noteWrite();
-            // Offline: this awaits the local cache write (which is instant);
-            // server commit is queued and replayed on reconnect.
-            await getCollection().doc(idToSave).update(updateData);
-        }
-    } catch (err) {
-        toast('Sync failed: ' + err.message, 'error');
-        console.error(err);
-    } finally {
-        btn.disabled = false; btn.textContent = 'Save';
-    }
-}
-
-async function deleteExpenseFromModal() {
-    if (!editingExpenseId) return;
-
-    const btn = document.getElementById('editDeleteBtn');
-    btn.disabled = true; btn.textContent = 'Deleting...';
-
-    const id = editingExpenseId;
-    allExpenses = allExpenses.filter(e => e.id !== id);
-    buildRagIndex();
-    renderRecent();
-    refreshAnalytics();
-    renderGoals();
-    closeEditModal();
-    toast('Expense deleted', 'success');
-
-    try {
-        if (!id.startsWith('pending-')) {
-            noteWrite();
-            await getCollection().doc(id).delete();
-        }
-    } catch (err) {
-        toast('Delete sync failed: ' + err.message, 'error');
-        console.error(err);
-    } finally {
-        btn.disabled = false; btn.textContent = 'Delete';
-    }
-}
-
-document.getElementById('editExpenseModal').addEventListener('click', function (e) {
-    if (e.target === this) closeEditModal();
-});
-
-document.getElementById('goalRiskModal').addEventListener('click', function (e) {
-    if (e.target === this) closeGoalRiskModal();
-});
-
-document.getElementById('monthlySummaryModal').addEventListener('click', function (e) {
-    if (e.target === this) closeMonthlySummary();
-});
-
-/* ═══════════════════════════════════════════════════
-   SECTION SWITCHING
+   SECTIONS
    ═══════════════════════════════════════════════════ */
 function switchSection(name) {
-    document.querySelectorAll('.section-btn').forEach(b => {
-        b.classList.toggle('active',
-            (name === 'logs' && b.textContent.toLowerCase().includes('log')) ||
-            (name === 'analytics' && b.textContent.toLowerCase().includes('analytic'))
-        );
-    });
-    document.querySelectorAll('.section-content').forEach(c => c.classList.remove('active'));
-    const el = document.getElementById('section-' + name);
-    if (el) el.classList.add('active');
-    if (name === 'analytics') {
-        if (chartjsLoaded) refreshAnalytics();
-        else loadChartJS().then(() => refreshAnalytics());
-        generateAutoInsight();
-    }
-    if (name === 'logs') renderRecent();
+    document.querySelectorAll('.section-btn').forEach(b => b.classList.toggle('active', b.dataset.section === name));
+    document.querySelectorAll('.section-content').forEach(c => c.classList.toggle('active', c.id === 'section-' + name));
+    if (name === 'logs') { renderRecent(); return; }
+    refreshAnalytics();
+    generateAutoInsight();
+    if (!window.Chart) loadChartJS().then(refreshAnalytics, () => toast('Failed to load charts', 'error'));
 }
 
-// Legacy compat — called from incoming share & chat quick actions
-function switchTab(tab) {
-    if (tab === 'recent') switchSection('logs');
-    else if (tab === 'analytics') switchSection('analytics');
-    // 'add': capture area is always visible, nothing to switch
-}
-
-function loadChartJS() {
-    if (chartjsLoaded) return Promise.resolve();
-    if (chartjsLoading) return chartjsLoading;
-    document.getElementById('metricsRow').innerHTML = '<div class="page-spinner" style="grid-column:1/-1;min-height:6rem;"><div class="dot-pulse"><span></span><span></span><span></span></div><span>Loading charts...</span></div>';
-    chartjsLoading = new Promise((res, rej) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
-        s.onload = () => { chartjsLoaded = true; chartjsLoading = false; res(); };
-        s.onerror = () => { chartjsLoading = false; toast('Failed to load charts', 'error'); rej(); };
-        document.head.appendChild(s);
-    });
-    return chartjsLoading;
-}
+const isAnalyticsOpen = () => document.getElementById('section-analytics').classList.contains('active');
 
 function switchSubTab(panel) {
-    document.querySelectorAll('.sub-tab-btn').forEach(b =>
-        b.classList.toggle('active', b.textContent.toLowerCase().includes(panel.substring(0, 4)))
-    );
-    document.querySelectorAll('.chart-panel').forEach(c => c.classList.remove('active'));
-    document.getElementById('panel-' + panel).classList.add('active');
+    document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.panel === panel));
+    document.querySelectorAll('.chart-panel').forEach(c => c.classList.toggle('active', c.id === 'panel-' + panel));
+}
+
+// Only fetched when Analytics is first opened.
+let _chartJs = null;
+function loadChartJS() {
+    return _chartJs ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+        script.onload = resolve;
+        script.onerror = () => { _chartJs = null; reject(); };
+        document.head.appendChild(script);
+    });
 }
 
 /* ═══════════════════════════════════════════════════
@@ -2598,16 +1837,12 @@ let logFilters = emptyLogFilters(); // from/to are inclusive local YYYY-MM-DD
 let _logCalMonth = null;            // first day of the month on show
 let _logCalPickingEnd = false;      // the next day picked completes a range
 
-function localYmd(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function filterLogs(expenses, f) {
     return expenses.filter(e => {
         if (f.payment && e.paymentMethod !== f.payment) return false;
         if (f.category && e.category !== f.category) return false;
         if (f.from) {
-            const day = localYmd(e.date instanceof Date ? e.date : new Date(e.date));
+            const day = localYmd(e.date);
             if (day < f.from || day > f.to) return false;
         }
         return true;
@@ -2618,11 +1853,7 @@ function logDateLabel(from, to) {
     if (!from) return 'Date';
     const thisYear = String(new Date().getFullYear());
     const sameYear = from.slice(0, 4) === thisYear && to.slice(0, 4) === thisYear;
-    const fmt = ymd => {
-        const [y, m, d] = ymd.split('-').map(Number);
-        const month = new Date(y, m - 1, 1).toLocaleString('en', { month: 'short' });
-        return `${d} ${month}${sameYear ? '' : ' ' + y}`;
-    };
+    const fmt = ymd => (sameYear ? DAY_MONTH : DAY_MONTH_YEAR).format(parseYmd(ymd));
     return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
 }
 
@@ -2636,7 +1867,7 @@ function renderLogFilters() {
         // The last expense with this value was edited or deleted.
         if (!values.includes(logFilters[key])) logFilters[key] = '';
         const select = document.getElementById(id);
-        select.innerHTML = `<option value="">${all}</option>` + values.map(v => `<option value="${escAttr(v)}">${esc(v)}</option>`).join('');
+        select.innerHTML = `<option value="">${all}</option>` + optionsHtml(values);
         select.value = logFilters[key];
         document.getElementById(id + 'Text').textContent = logFilters[key] || name;
         document.getElementById(id + 'Pill').classList.toggle('active', !!logFilters[key]);
@@ -2650,8 +1881,7 @@ function renderLogFilterSummary(shown, filtering) {
     const el = document.getElementById('logFilterSummary');
     el.hidden = !filtering;
     if (!filtering) { el.innerHTML = ''; return; }
-    const total = shown.reduce((s, e) => s + e.amount, 0);
-    el.innerHTML = `${shown.length} expense${shown.length === 1 ? '' : 's'} · ₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })} <button type="button" onclick="clearLogFilters()">Clear filters</button>`;
+    el.innerHTML = `${shown.length} expense${shown.length === 1 ? '' : 's'} · ${rupees(totalOf(shown))} <button type="button" onclick="clearLogFilters()">Clear filters</button>`;
 }
 
 function setLogFilter(key, value) {
@@ -2668,7 +1898,7 @@ function clearLogFilters() {
 function toggleLogCalendar() {
     const cal = document.getElementById('logFilterCal');
     if (!cal.hidden) { closeLogCalendar(); return; }
-    const [y, m] = (logFilters.to || localYmd(new Date())).split('-').map(Number);
+    const [y, m] = (logFilters.to || localYmd()).split('-').map(Number);
     _logCalMonth = new Date(y, m - 1, 1);
     _logCalPickingEnd = false;
     cal.hidden = false;
@@ -2689,7 +1919,7 @@ function moveLogCalendar(step) {
 function renderLogCalendar() {
     const y = _logCalMonth.getFullYear(), m = _logCalMonth.getMonth();
     const { from, to } = logFilters;
-    const today = localYmd(new Date());
+    const today = localYmd();
     let html = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => `<span class="log-cal-dow">${d}</span>`).join('');
     const daysInMonth = new Date(y, m + 1, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
@@ -2741,513 +1971,319 @@ document.addEventListener('click', e => {
 });
 
 function renderRecent() {
-    const container = document.getElementById('recentList');
     renderLogFilters();
+    renderCSVExport();
     const filtering = !!(logFilters.from || logFilters.payment || logFilters.category);
     const shown = filterLogs(allExpenses, logFilters);
     renderLogFilterSummary(shown, filtering && allExpenses.length > 0);
 
-    if (allExpenses.length === 0) {
-        container.innerHTML = '<div class="empty-state"><div class="icon">📭</div><p>No expenses recorded yet</p></div>';
-        renderCSVExport();
+    const container = document.getElementById('recentList');
+    if (shown.length === 0) {
+        container.innerHTML = allExpenses.length === 0
+            ? '<div class="empty-state"><div class="icon">📭</div><p>No expenses recorded yet</p></div>'
+            : '<div class="empty-state"><p>No expenses match these filters</p></div>';
         return;
     }
 
     const now = new Date();
-    const todayStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    const yesterdayStr = yesterday.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const today = localYmd(now);
+    const yesterday = localYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 
-    const dateGroups = {};
-    const dateOrder = [];
-    shown.forEach(e => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        const key = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        if (!dateGroups[key]) {
-            dateGroups[key] = { expenses: [], total: 0 };
-            dateOrder.push(key);
-        }
-        dateGroups[key].expenses.push(e);
-        dateGroups[key].total += e.amount;
-    });
+    const days = new Map(); // YYYY-MM-DD → its expenses, newest day first
+    for (const e of shown) {
+        const day = localYmd(e.date);
+        if (!days.has(day)) days.set(day, []);
+        days.get(day).push(e);
+    }
 
-    let html = '';
-
-    const renderItem = (e) => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        const ds = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        return `<div class="recent-item" onclick="openEditModal('${e.id}')">
+    container.innerHTML = [...days].map(([day, expenses]) => {
+        const date = DAY_MONTH_YEAR.format(expenses[0].date);
+        const label = day === today ? 'Today' : day === yesterday ? 'Yesterday' : date;
+        return `<div class="recent-date-header">${label} — ${rupees(totalOf(expenses))}</div>` + expenses.map(e => `<div class="recent-item" onclick="openEditModal('${e.id}')">
         <div class="recent-item-left">
             <span class="recent-item-name">${esc(e.expenseName)}</span>
             <div class="recent-item-meta">
                 <span class="category-badge">${esc(e.category)}</span>
-                <span class="dot"></span><span>${ds}</span>
+                <span class="dot"></span><span>${date}</span>
                 <span class="dot"></span><span>${esc(e.paymentMethod)}</span>
                 ${e.shared === 'Yes' ? '<span class="dot"></span><span>Shared</span>' : ''}
             </div>
         </div>
-        <span class="recent-item-amount">₹${e.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-    </div>`;
-    };
-
-    for (const dateLabel of dateOrder) {
-        const group = dateGroups[dateLabel];
-        let label = dateLabel;
-        if (dateLabel === todayStr) label = 'Today';
-        else if (dateLabel === yesterdayStr) label = 'Yesterday';
-
-        html += `<div class="recent-date-header">${label} — ₹${group.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>`;
-        group.expenses.forEach(e => { html += renderItem(e); });
-    }
-
-    container.innerHTML = html || '<div class="empty-state"><p>No expenses match these filters</p></div>';
-    renderCSVExport();
+        <span class="recent-item-amount">${rupees(e.amount)}</span>
+    </div>`).join('');
+    }).join('');
 }
 
+/* ── CSV export, one file per month ── */
 function renderCSVExport() {
-    const container = document.getElementById('csvExportSection');
-    if (allExpenses.length === 0) { container.innerHTML = ''; return; }
-    const my = {};
-    allExpenses.forEach(e => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        my[k] = d.toLocaleString('en', { month: 'short', year: 'numeric' });
-    });
-    const sorted = Object.entries(my).sort((a, b) => b[0].localeCompare(a[0]));
-    container.innerHTML = `<div class="csv-section-label">Export as CSV</div><div class="csv-grid">${sorted.map(([k, l]) =>
-        `<button class="csv-btn" onclick="downloadCSV('${k}')">${l}</button>`
-    ).join('')}</div>`;
+    const months = new Map(allExpenses.map(e => [monthKey(e.date), MONTH_YEAR.format(e.date)]));
+    document.getElementById('csvExportSection').innerHTML = months.size === 0 ? '' :
+        `<div class="csv-section-label">Export as CSV</div><div class="csv-grid">${[...months].map(([key, label]) =>
+            `<button class="csv-btn" onclick="downloadCSV('${key}')">${label}</button>`).join('')}</div>`;
 }
 
-function downloadCSV(mk) {
-    const [y, m] = mk.split('-').map(Number);
-    const f = allExpenses.filter(e => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        return d.getFullYear() === y && d.getMonth() + 1 === m;
-    });
-    if (f.length === 0) { toast('No data', 'error'); return; }
-    const h = ['Date', 'Expense', 'Category', 'Amount', 'Original Amount', 'Payment Method', 'Shared', 'Billing Cycle'];
-    const rows = f.map(e => {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        return [
-            d.toISOString().split('T')[0],
-            `"${(e.expenseName || '').replace(/"/g, '""')}"`,
-            e.category, e.amount, e.originalAmount || e.amount,
-            e.paymentMethod, e.shared || 'No', e.billingCycle || ''
-        ].join(',');
-    });
-    const csv = [h.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
+const csvField = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+function buildCSV(expenses) {
+    return [
+        ['Date', 'Expense', 'Category', 'Amount', 'Original Amount', 'Payment Method', 'Shared', 'Billing Cycle'],
+        ...expenses.map(e => [
+            localYmd(e.date), e.expenseName, e.category, e.amount, e.originalAmount || e.amount,
+            e.paymentMethod, e.shared || 'No', e.billingCycle
+        ])
+    ].map(row => row.map(csvField).join(',')).join('\n');
+}
+
+function downloadCSV(key) {
+    const expenses = allExpenses.filter(e => monthKey(e.date) === key);
+    const [year, month] = key.split('-').map(Number);
+    const name = monthName(month - 1);
+    const url = URL.createObjectURL(new Blob([buildCSV(expenses)], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    const mn = new Date(y, m - 1).toLocaleString('en', { month: 'long' });
-    a.download = `expenses-${mn}-${y}.csv`;
+    a.download = `expenses-${name}-${year}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast(`Downloaded ${mn} ${y}`, 'success');
+    toast(`Downloaded ${name} ${year}`, 'success');
 }
 
 /* ═══════════════════════════════════════════════════
    DELETE ACCOUNT
    ═══════════════════════════════════════════════════ */
-function openDeleteModal() {
-    document.getElementById('deleteConfirmInput').value = '';
-    document.getElementById('deleteConfirmBtn').disabled = true;
-    document.getElementById('deleteModal').classList.add('show');
-    document.getElementById('deleteConfirmInput').oninput = function () {
-        document.getElementById('deleteConfirmBtn').disabled = this.value.trim() !== 'DELETE';
-    };
+function confirmDeleteAccount() {
+    return confirmDeletion(async () => {
+        await deleteUserData(currentUser.uid, ['expenses']);
+        ['pinnedSuggestions', 'lastSelectedCard', 'lastUsedDate', 'autoInsightCache', 'goalOffersDismissed', 'goalRiskShown', 'monthlySummaryShown']
+            .forEach(key => localStorage.removeItem(key));
+    });
 }
-function closeDeleteModal() { document.getElementById('deleteModal').classList.remove('show'); }
-
-async function confirmDeleteAccount() {
-    if (document.getElementById('deleteConfirmInput').value.trim() !== 'DELETE') return;
-    const btn = document.getElementById('deleteConfirmBtn');
-    btn.disabled = true; btn.textContent = 'Deleting...';
-    try {
-        const snap = await getCollection().get();
-        const batch = db.batch();
-        snap.docs.forEach(d => batch.delete(d.ref));
-        batch.delete(db.collection('users').doc(currentUser.uid));
-        await batch.commit();
-        const statsRef = db.collection('metadata').doc('stats');
-        await db.runTransaction(async (tx) => {
-            const statsDoc = await tx.get(statsRef);
-            const count = statsDoc.exists ? (statsDoc.data().userCount || 0) : 0;
-            tx.set(statsRef, { userCount: Math.max(0, count - 1) }, { merge: true });
-        });
-        closeDeleteModal();
-        localStorage.removeItem('pinnedSuggestions');
-        localStorage.removeItem('lastSelectedCard');
-        toast('Account deleted', 'success');
-        await auth.signOut();
-    } catch (err) {
-        toast('Delete failed: ' + err.message, 'error');
-        btn.disabled = false; btn.textContent = 'Delete Everything';
-    }
-}
-
-document.getElementById('deleteModal').addEventListener('click', function (e) {
-    if (e.target === this) closeDeleteModal();
-});
 
 /* ═══════════════════════════════════════════════════
-   ANALYTICS — FILTERS + METRICS
+   ANALYTICS — period, metrics, charts
    ═══════════════════════════════════════════════════ */
-function initFilters() {
-    const months = [...new Set(allExpenses.map(e => e.date.getMonth()))].sort((a, b) => a - b);
-    const years = [...new Set(allExpenses.map(e => e.date.getFullYear()))].sort();
-    const mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    document.getElementById('filterMonth').innerHTML = '<option value="all">All Months</option>' +
-        months.map(m => `<option value="${m}" ${m === new Date().getMonth() ? 'selected' : ''}>${mn[m]}</option>`).join('');
-    document.getElementById('filterYear').innerHTML = '<option value="all">All Years</option>' +
-        years.map(y => `<option value="${y}" ${y === new Date().getFullYear() ? 'selected' : ''}>${y}</option>`).join('');
+// Refills the month and year dropdowns, keeping the choice; at first, this month.
+function renderPeriodFilters() {
+    const now = new Date();
+    const fill = (id, all, values, label, current) => {
+        const select = document.getElementById(id);
+        const options = [...new Set(values)].sort((a, b) => a - b).map(String);
+        const chosen = select.value || String(current);
+        select.innerHTML = `<option value="all">${all}</option>` + options.map(v => `<option value="${v}">${label(v)}</option>`).join('');
+        select.value = options.includes(chosen) ? chosen : 'all';
+    };
+    fill('filterMonth', 'All Months', allExpenses.map(e => e.date.getMonth()), monthName, now.getMonth());
+    fill('filterYear', 'All Years', allExpenses.map(e => e.date.getFullYear()), v => v, now.getFullYear());
+}
+
+function getPeriod() {
+    return { month: document.getElementById('filterMonth').value, year: document.getElementById('filterYear').value };
+}
+
+function periodLabel() {
+    const { month, year } = getPeriod();
+    return [month !== 'all' && monthName(month), year !== 'all' && year].filter(Boolean).join(' ') || 'All Time';
 }
 
 function getFilteredData() {
-    const m = document.getElementById('filterMonth').value;
-    const y = document.getElementById('filterYear').value;
-    return allExpenses.filter(e => {
-        if (m !== 'all' && e.date.getMonth() !== parseInt(m)) return false;
-        if (y !== 'all' && e.date.getFullYear() !== parseInt(y)) return false;
-        return true;
-    });
+    const { month, year } = getPeriod();
+    return allExpenses.filter(e =>
+        (month === 'all' || e.date.getMonth() === Number(month)) &&
+        (year === 'all' || e.date.getFullYear() === Number(year)));
 }
 
 function refreshAnalytics() {
     const data = getFilteredData();
     renderMetrics(data);
-    if (!chartjsLoaded) return;
     renderCategoryTable(data);
-    renderPaymentChart(data);
-    renderThemeChart(data);
+    if (!window.Chart) return;
+    renderDoughnut('chartPayments', totalsBy(data, byPayment), '55%');
+    renderDoughnut('chartThemes', totalsBy(data, byTheme), '45%', THEME_COLORS);
 }
 
 function renderMetrics(data) {
-    const total = data.reduce((s, e) => s + e.amount, 0);
-    const mVal = document.getElementById('filterMonth').value;
-    const yVal = document.getElementById('filterYear').value;
-    const mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    let pl = 'All Time';
-    if (mVal !== 'all' && yVal !== 'all') pl = `${mn[parseInt(mVal)]} ${yVal}`;
-    else if (mVal !== 'all') pl = mn[parseInt(mVal)];
-    else if (yVal !== 'all') pl = yVal;
-
-    /* ── Active days (skip 3+ day gaps) ── */
+    const total = totalOf(data);
     const days = countActiveDays(data);
-
-    const catMap = {};
-    data.forEach(e => { catMap[e.category] = (catMap[e.category] || 0) + e.amount; });
-    const sorted = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
-    let topCat = 'N/A', topAmt = 0, cn = '';
-    if (sorted.length > 0) {
-        if (sorted[0][0] === 'Rent/Maintenance' && sorted.length > 1) {
-            topCat = sorted[1][0]; topAmt = sorted[1][1];
-        } else {
-            topCat = sorted[0][0]; topAmt = sorted[0][1];
-        }
-    }
+    // Rent is always on top, which says nothing: show the next one.
+    const top = totalsBy(data, byCategory);
+    const [topCategory, topAmount] = (top[0]?.[0] === 'Rent/Maintenance' && top[1]) || top[0] || ['N/A', 0];
 
     document.getElementById('metricsRow').innerHTML = `
-    <div class="metric-card"><div class="label">Total Spent</div><div class="value">₹${total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div><div class="sub">${pl}</div></div>
-    <div class="metric-card"><div class="label">Avg Daily</div><div class="value">₹${(total / days).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div><div class="sub">${days} active days</div></div>
-    <div class="metric-card"><div class="label">Top Category</div><div class="value" style="font-size:0.95rem;">${esc(topCat)}</div><div class="sub">₹${topAmt.toLocaleString('en-IN', { maximumFractionDigits: 0 })} ${cn}</div></div>`;
+    <div class="metric-card"><div class="label">Total Spent</div><div class="value">₹${fmtInt(total)}</div><div class="sub">${periodLabel()}</div></div>
+    <div class="metric-card"><div class="label">Avg Daily</div><div class="value">₹${fmtInt(total / days)}</div><div class="sub">${days} active days</div></div>
+    <div class="metric-card"><div class="label">Top Category</div><div class="value" style="font-size:0.95rem;">${esc(topCategory)}</div><div class="sub">₹${fmtInt(topAmount)}</div></div>`;
 }
-
-/* ═══════════════════════════════════════════════════
-   CHARTS
-   ═══════════════════════════════════════════════════ */
-function destroyChart(id) { if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; } }
-function getCSS(p) { return getComputedStyle(document.body).getPropertyValue(p).trim(); }
-const CHART_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
 
 function renderCategoryTable(data) {
-    const cm = {};
-    data.forEach(e => { cm[e.category] = (cm[e.category] || 0) + e.amount; });
-    const sorted = Object.entries(cm).sort((a, b) => b[1] - a[1]);
-    const total = sorted.reduce((s, [, a]) => s + a, 0) || 1;
-
-    document.getElementById('categoryTable').innerHTML = sorted.length ? `<table class="category-table"><tr><th>Category</th><th>Amount</th><th>Share</th></tr>${sorted.map(([c, a]) => {
-        const p = ((a / total) * 100).toFixed(1);
-        return `<tr><td>${esc(c)}</td><td>₹${a.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td><td>${p}%<span class="pct-bar" style="width:${p * 0.8}px"></span></td></tr>`;
-    }).join('')}</table>` : '';
-}
-
-function renderPaymentChart(data) {
-    const pm = {};
-    data.forEach(e => { pm[e.paymentMethod] = (pm[e.paymentMethod] || 0) + e.amount; });
-    const labels = Object.keys(pm); const values = Object.values(pm);
-
-    const chartContainer = document.getElementById('chartPayments').parentElement;
-    if (labels.length === 0) {
-        destroyChart('chartPayments');
-        chartContainer.style.display = 'none';
-        return;
-    }
-    chartContainer.style.display = '';
-
-    destroyChart('chartPayments');
-    chartInstances['chartPayments'] = new Chart(document.getElementById('chartPayments').getContext('2d'), {
-        type: 'doughnut',
-        data: { labels, datasets: [{ data: values, backgroundColor: CHART_COLORS.slice(0, labels.length), borderWidth: 2, borderColor: getCSS('--bg-color') }] },
-        options: {
-            responsive: true, maintainAspectRatio: false, cutout: '55%',
-            plugins: {
-                legend: { position: 'bottom', labels: { font: { family: 'Inconsolata', size: 11 }, color: getCSS('--text-color'), padding: 12 } },
-                tooltip: { callbacks: { label: ctx => `${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${((ctx.parsed / ctx.dataset.data.reduce((a, b) => a + b, 0)) * 100).toFixed(1)}%)` } }
-            }
-        }
+    const total = totalOf(data) || 1;
+    const rows = totalsBy(data, byCategory).map(([category, amount]) => {
+        const share = (amount / total * 100).toFixed(1);
+        return `<tr><td>${esc(category)}</td><td>${rupees(amount)}</td><td>${share}%<span class="pct-bar" style="width:${share * 0.8}px"></span></td></tr>`;
     });
+    document.getElementById('categoryTable').innerHTML = rows.length
+        ? `<table class="category-table"><tr><th>Category</th><th>Amount</th><th>Share</th></tr>${rows.join('')}</table>` : '';
 }
 
-function renderThemeChart(data) {
-    const tm = {};
-    data.forEach(e => { const t = getTheme(e.category); tm[t] = (tm[t] || 0) + e.amount; });
-    const labels = Object.keys(tm); const values = Object.values(tm);
+const CHART_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
+const THEME_COLORS = { 'Cost of living': '#7986CB', 'Going out': '#FF8A65', 'Incidentals': '#4DB6AC', 'Other': '#9E9E9E' };
+const getCSS = property => getComputedStyle(document.body).getPropertyValue(property).trim();
 
-    const chartContainer = document.getElementById('chartThemes').parentElement;
-    if (labels.length === 0) {
-        destroyChart('chartThemes');
-        chartContainer.style.display = 'none';
-        return;
-    }
-    chartContainer.style.display = '';
+const _charts = {};
+function renderDoughnut(id, totals, cutout, colors = {}) {
+    const canvas = document.getElementById(id);
+    _charts[id]?.destroy();
+    delete _charts[id];
+    canvas.parentElement.style.display = totals.length ? '' : 'none';
+    if (totals.length === 0) return;
 
-    const tc = { 'Cost of living': '#7986CB', 'Going out': '#FF8A65', 'Incidentals': '#4DB6AC', 'Other': '#9E9E9E' };
-    const bgc = labels.map(l => tc[l] || CHART_COLORS[labels.indexOf(l) % CHART_COLORS.length]);
-
-    destroyChart('chartThemes');
-    chartInstances['chartThemes'] = new Chart(document.getElementById('chartThemes').getContext('2d'), {
+    const sum = totals.reduce((s, [, amount]) => s + amount, 0);
+    _charts[id] = new Chart(canvas.getContext('2d'), {
         type: 'doughnut',
-        data: { labels, datasets: [{ data: values, backgroundColor: bgc, borderWidth: 2, borderColor: getCSS('--bg-color') }] },
+        data: {
+            labels: totals.map(([name]) => name),
+            datasets: [{
+                data: totals.map(([, amount]) => amount),
+                backgroundColor: totals.map(([name], i) => colors[name] || CHART_COLORS[i % CHART_COLORS.length]),
+                borderWidth: 2,
+                borderColor: getCSS('--bg-color')
+            }]
+        },
         options: {
-            responsive: true, maintainAspectRatio: false, cutout: '45%',
+            responsive: true, maintainAspectRatio: false, cutout,
             plugins: {
                 legend: { position: 'bottom', labels: { font: { family: 'Inconsolata', size: 11 }, color: getCSS('--text-color'), padding: 12 } },
-                tooltip: { callbacks: { label: ctx => `${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${((ctx.parsed / ctx.dataset.data.reduce((a, b) => a + b, 0)) * 100).toFixed(1)}%)` } }
+                tooltip: { callbacks: { label: ({ label, parsed }) => `${label}: ${rupees(parsed)} (${(parsed / sum * 100).toFixed(1)}%)` } }
             }
         }
     });
 }
 
 /* ═══════════════════════════════════════════════════
-   EXPENSE ADVISOR (Gemini 2.0 Flash)
-   — Smart context summarization based on query
+   EXPENSE ADVISOR
    ═══════════════════════════════════════════════════ */
+const SUMMARY_TOPICS = {
+    everything: /\ball\b|everything|full|detail|complete|comprehensive|deep|thorough|entire|whole/,
+    themes: /theme|pattern|overview|habit|lifestyle|budget|save|goal|reduce|cut|optimi|frugal|essent|necessit|need|want/,
+    payments: /payment|card|upi|credit|debit|cash|sapphiro|neucard|method|cred|gpay/,
+    months: /compar|month|trend|increas|decreas|last|previous|change|vs|grow|spike|over time|history/,
+    recent: /recent|last|latest|today|yesterday|specific|what did|spent on|transaction|item|entry/
+};
+
+// The data the model gets with `query`: always the period's totals, plus what
+// the question seems to be about. Averages are worked out here, because the
+// model can't be trusted with arithmetic.
 function buildExpenseSummary(query) {
     if (allExpenses.length === 0) return 'No expense data available.';
 
     const q = query.toLowerCase();
+    const asksFor = topic => SUMMARY_TOPICS.everything.test(q) || SUMMARY_TOPICS[topic].test(q);
+    const list = totals => totals.map(([name, amount]) => `${name} ₹${amount.toFixed(0)}`).join(', ');
+    const txnLines = expenses => expenses.map(e =>
+        `  ${DAY_MONTH.format(e.date)} ${e.expenseName} | ${e.category} | ₹${e.amount} | ${e.paymentMethod}`);
+
     const data = getFilteredData();
-    const total = data.reduce((s, e) => s + e.amount, 0);
-
-    const mVal = document.getElementById('filterMonth').value;
-    const yVal = document.getElementById('filterYear').value;
-    const mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    let fl = 'All Time';
-    if (mVal !== 'all' && yVal !== 'all') fl = `${mn[parseInt(mVal)]} ${yVal}`;
-    else if (mVal !== 'all') fl = mn[parseInt(mVal)];
-    else if (yVal !== 'all') fl = yVal;
-
-    /* ── Active days for accurate daily avg ── */
+    const total = totalOf(data);
     const activeDays = countActiveDays(data);
+    const perDay = amount => `₹${(amount / activeDays).toFixed(0)}`;
+    const categories = totalsBy(data, byCategory);
+    const spentOn = new Map(categories);
+    const themes = getThemes();
+    const themed = new Set(Object.values(themes).flat());
+    const unthemed = categories.filter(([c]) => !themed.has(c));
 
-    let summary = `Period: ${fl} | Total: ₹${total.toFixed(0)} | ${data.length} txns | ${activeDays} active days (gaps of 3+ consecutive non-expense days excluded)\nDaily avg (active): ₹${(total / activeDays).toFixed(0)}\n`;
+    const lines = [
+        `Period: ${periodLabel()} | Total: ₹${total.toFixed(0)} | ${data.length} txns | ${activeDays} active days (gaps of 3+ consecutive non-expense days excluded)`,
+        `Daily avg (active): ${perDay(total)}`,
+        '\nCategories (total | daily avg | txns):',
+        ...categories.map(([c, a]) => `  ${c}: ₹${a.toFixed(0)} total, ${perDay(a)}/day, ${data.filter(e => e.category === c).length} txns`),
+        '\nTheme→category mapping:',
+        ...Object.entries(themes).map(([theme, cats]) => {
+            const spent = cats.filter(c => spentOn.has(c)).map(c => [c, spentOn.get(c)]);
+            return `  ${theme}: ${spent.length > 0 ? list(spent) : cats.join(', ') + ' (no spending this period)'}`;
+        })
+    ];
+    if (unthemed.length > 0) lines.push(`  Other: ${list(unthemed)}`);
 
-    const catMap = {};
-    const catTxnCount = {};
-    data.forEach(e => {
-        catMap[e.category] = (catMap[e.category] || 0) + e.amount;
-        catTxnCount[e.category] = (catTxnCount[e.category] || 0) + 1;
-    });
-    const catSorted = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
-    summary += `\nCategories (total | daily avg | txns):\n`;
-    catSorted.forEach(([c, a]) => {
-        summary += `  ${c}: ₹${a.toFixed(0)} total, ₹${(a / activeDays).toFixed(0)}/day, ${catTxnCount[c]} txns\n`;
-    });
+    const theme = Object.keys(themes).find(name => q.includes(name.toLowerCase()));
+    const named = (userProfile?.categories || DEFAULT_CATEGORIES).filter(c => q.includes(c.toLowerCase()));
+    let detailed = false;
 
-    // Always include theme→category mapping so the model understands the structure
-    const themes = window._profileThemes || DEFAULT_THEMES;
-    summary += `\nTheme→category mapping:\n`;
-    for (const [themeName, cats] of Object.entries(themes)) {
-        const themeCats = cats.filter(c => catMap[c]); // only categories with spending
-        if (themeCats.length > 0) {
-            summary += `  ${themeName}: ${themeCats.map(c => `${c} ₹${(catMap[c] || 0).toFixed(0)}`).join(', ')}\n`;
-        } else {
-            summary += `  ${themeName}: ${cats.join(', ')} (no spending this period)\n`;
-        }
-    }
-    // Show categories that don't belong to any named theme
-    const allThemed = new Set(Object.values(themes).flat());
-    const unthemed = catSorted.filter(([c]) => !allThemed.has(c));
-    if (unthemed.length > 0) {
-        summary += `  Other: ${unthemed.map(([c, a]) => `${c} ₹${a.toFixed(0)}`).join(', ')}\n`;
-    }
-
-    let hasThemes = false, hasPayments = false, hasMonthly = false, hasRecent = false;
-
-    // Detect actual theme names dynamically from the user's profile
-    const themeNamesLower = Object.keys(themes).map(t => t.toLowerCase());
-    const mentionsThemeName = themeNamesLower.some(tn => q.includes(tn));
-
-    // Also detect specific category names mentioned in the query
-    const allCategoryNames = (userProfile?.categories || DEFAULT_CATEGORIES).map(c => c.toLowerCase());
-    const mentionedCategories = allCategoryNames.filter(c => q.includes(c));
-
-    const wantsThemes = mentionsThemeName || /theme|pattern|overview|habit|lifestyle|budget|save|goal|reduce|cut|optimi|frugal|essent|necessit|need|want/i.test(q);
-    if (wantsThemes) {
-        const themeMap = {};
-        data.forEach(e => { const t = getTheme(e.category); themeMap[t] = (themeMap[t] || 0) + e.amount; });
-        summary += `\nTheme totals: ${Object.entries(themeMap).sort((a, b) => b[1] - a[1]).map(([t, a]) => `${t} ₹${a.toFixed(0)}`).join(', ')}\n`;
-        hasThemes = true;
-
-        // If a specific theme name is mentioned, include its per-category breakdown + transactions
-        const mentionedTheme = Object.keys(themes).find(tn => q.includes(tn.toLowerCase()));
-        if (mentionedTheme) {
-            const themeCats = new Set(themes[mentionedTheme] || []);
-            const themeExpenses = data.filter(e => themeCats.has(e.category));
-            const themeCatMap = {};
-            themeExpenses.forEach(e => { themeCatMap[e.category] = (themeCatMap[e.category] || 0) + e.amount; });
-            const themeCatSorted = Object.entries(themeCatMap).sort((a, b) => b[1] - a[1]);
-            const themeTotal = themeExpenses.reduce((s, e) => s + e.amount, 0);
-            const themeDailyAvg = themeTotal / activeDays;
-            summary += `\n"${mentionedTheme}" detailed breakdown (₹${themeTotal.toFixed(0)} total, ₹${themeDailyAvg.toFixed(0)}/day avg, ${themeExpenses.length} txns over ${activeDays} active days):\n`;
-            themeCatSorted.forEach(([c, a]) => { summary += `  ${c}: ₹${a.toFixed(0)} total, ₹${(a / activeDays).toFixed(0)}/day\n`; });
-            summary += `\nRecent "${mentionedTheme}" transactions:\n`;
-            themeExpenses.slice(0, 15).forEach(e => {
-                const d = e.date instanceof Date ? e.date : new Date(e.date);
-                summary += `  ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${e.expenseName} | ${e.category} | ₹${e.amount} | ${e.paymentMethod}\n`;
-            });
-            hasRecent = true;
+    if (theme || asksFor('themes')) lines.push(`\nTheme totals: ${list(totalsBy(data, byTheme))}`);
+    if (theme) {
+        const expenses = data.filter(e => themes[theme].includes(e.category));
+        const spent = totalOf(expenses);
+        lines.push(
+            `\n"${theme}" detailed breakdown (₹${spent.toFixed(0)} total, ${perDay(spent)}/day avg, ${expenses.length} txns over ${activeDays} active days):`,
+            ...totalsBy(expenses, byCategory).map(([c, a]) => `  ${c}: ₹${a.toFixed(0)} total, ${perDay(a)}/day`),
+            `\nRecent "${theme}" transactions:`,
+            ...txnLines(expenses.slice(0, 15)));
+        detailed = true;
+    } else if (named.length > 0) {
+        const expenses = data.filter(e => named.includes(e.category));
+        const spent = totalOf(expenses);
+        if (expenses.length > 0) {
+            lines.push(
+                `\nPre-computed stats for "${named.join(', ')}": ₹${spent.toFixed(0)} total across ${expenses.length} txns, daily avg ${perDay(spent)} (over ${activeDays} active days)`,
+                'Transactions:',
+                ...txnLines(expenses.slice(0, 15)));
+            detailed = true;
         }
     }
 
-    // If a specific category name is mentioned, include pre-computed stats + transactions
-    if (mentionedCategories.length > 0 && !hasRecent) {
-        const catExpenses = data.filter(e => mentionedCategories.includes(e.category.toLowerCase()));
-        if (catExpenses.length > 0) {
-            const catTotal = catExpenses.reduce((s, e) => s + e.amount, 0);
-            const catDailyAvg = catTotal / activeDays;
-            summary += `\nPre-computed stats for "${mentionedCategories.join(', ')}": ₹${catTotal.toFixed(0)} total across ${catExpenses.length} txns, daily avg ₹${catDailyAvg.toFixed(0)} (over ${activeDays} active days)\n`;
-            summary += `Transactions:\n`;
-            catExpenses.slice(0, 15).forEach(e => {
-                const d = e.date instanceof Date ? e.date : new Date(e.date);
-                summary += `  ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${e.expenseName} | ${e.category} | ₹${e.amount} | ${e.paymentMethod}\n`;
-            });
-            hasRecent = true;
-        }
+    if (asksFor('payments')) lines.push(`\nPayments: ${list(totalsBy(data, byPayment))}`);
+
+    if (asksFor('months')) {
+        const months = [...new Set(allExpenses.map(e => monthKey(e.date)))].slice(0, 4);
+        lines.push('\nMonthly totals:', ...months.map(key => {
+            const expenses = allExpenses.filter(e => monthKey(e.date) === key);
+            const spent = totalOf(expenses), days = countActiveDays(expenses);
+            return `  ${MONTH_YEAR.format(expenses[0].date)}: ₹${spent.toFixed(0)} over ${days} active days, avg ₹${(spent / days).toFixed(0)}/day (top: ${list(totalsBy(expenses, byCategory).slice(0, 10))})`;
+        }));
     }
 
-    const wantsPayments = /payment|card|upi|credit|debit|cash|sapphiro|neucard|method|cred|gpay/i.test(q);
-    if (wantsPayments) {
-        const payMap = {};
-        data.forEach(e => { payMap[e.paymentMethod] = (payMap[e.paymentMethod] || 0) + e.amount; });
-        summary += `\nPayments: ${Object.entries(payMap).sort((a, b) => b[1] - a[1]).map(([p, a]) => `${p} ₹${a.toFixed(0)}`).join(', ')}\n`;
-        hasPayments = true;
+    // Asked for by name, or for everything and none listed yet.
+    if (SUMMARY_TOPICS.recent.test(q) || (asksFor('recent') && !detailed)) {
+        lines.push('\nRecent 10:', ...txnLines(allExpenses.slice(0, 10)));
     }
+    return lines.join('\n') + '\n';
+}
 
-    const wantsMonthly = /compar|month|trend|increas|decreas|last|previous|change|vs|grow|spike|over time|history/i.test(q);
-    if (wantsMonthly) {
-        const monthMap = {};
-        allExpenses.forEach(e => {
-            const d = e.date instanceof Date ? e.date : new Date(e.date);
-            const key = d.toLocaleString('en', { month: 'short', year: 'numeric' });
-            if (!monthMap[key]) monthMap[key] = { total: 0, cats: {}, expenses: [] };
-            monthMap[key].total += e.amount;
-            monthMap[key].cats[e.category] = (monthMap[key].cats[e.category] || 0) + e.amount;
-            monthMap[key].expenses.push(e);
-        });
-        summary += `\nMonthly totals:\n`;
-        Object.entries(monthMap).slice(0, 4).forEach(([m, d]) => {
-            const mActiveDays = countActiveDays(d.expenses);
-            const top = Object.entries(d.cats).sort((a, b) => b[1] - a[1]).slice(0, 10);
-            summary += `  ${m}: ₹${d.total.toFixed(0)} over ${mActiveDays} active days, avg ₹${(d.total / mActiveDays).toFixed(0)}/day (top: ${top.map(([c, a]) => `${c} ₹${a.toFixed(0)}`).join(', ')})\n`;
-        });
-        hasMonthly = true;
-    }
+// The prompts ask for the advice as a list after a [SUGGESTIONS] line.
+function splitSuggestions(reply) {
+    const [text, list = ''] = reply.split('[SUGGESTIONS]');
+    return { text: text.trim(), suggestions: list.split('\n').map(line => line.trim().replace(/^[•\-*]\s*/, '')).filter(Boolean) };
+}
 
-    const wantsRecent = /recent|last|latest|today|yesterday|specific|what did|spent on|transaction|item|entry/i.test(q);
-    if (wantsRecent) {
-        summary += `\nRecent 10:\n`;
-        allExpenses.slice(0, 10).forEach(e => {
-            const d = e.date instanceof Date ? e.date : new Date(e.date);
-            summary += `  ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${e.expenseName} | ${e.category} | ₹${e.amount} | ${e.paymentMethod}\n`;
-        });
-        hasRecent = true;
-    }
-
-    const wantsFull = /\ball\b|everything|full|detail|complete|comprehensive|deep|thorough|entire|whole/i.test(q);
-    if (wantsFull) {
-        if (!hasThemes) {
-            const themeMap = {};
-            data.forEach(e => { const t = getTheme(e.category); themeMap[t] = (themeMap[t] || 0) + e.amount; });
-            summary += `\nThemes: ${Object.entries(themeMap).sort((a, b) => b[1] - a[1]).map(([t, a]) => `${t} ₹${a.toFixed(0)}`).join(', ')}\n`;
-        }
-        if (!hasPayments) {
-            const payMap = {};
-            data.forEach(e => { payMap[e.paymentMethod] = (payMap[e.paymentMethod] || 0) + e.amount; });
-            summary += `\nPayments: ${Object.entries(payMap).sort((a, b) => b[1] - a[1]).map(([p, a]) => `${p} ₹${a.toFixed(0)}`).join(', ')}\n`;
-        }
-        if (!hasMonthly) {
-            const monthMap = {};
-            allExpenses.forEach(e => {
-                const d = e.date instanceof Date ? e.date : new Date(e.date);
-                const key = d.toLocaleString('en', { month: 'short', year: 'numeric' });
-                if (!monthMap[key]) monthMap[key] = { total: 0, cats: {}, expenses: [] };
-                monthMap[key].total += e.amount;
-                monthMap[key].cats[e.category] = (monthMap[key].cats[e.category] || 0) + e.amount;
-                monthMap[key].expenses.push(e);
-            });
-            summary += `\nMonthly totals:\n`;
-            Object.entries(monthMap).slice(0, 4).forEach(([m, d]) => {
-                const mActiveDays = countActiveDays(d.expenses);
-                const top = Object.entries(d.cats).sort((a, b) => b[1] - a[1]).slice(0, 10);
-                summary += `  ${m}: ₹${d.total.toFixed(0)} over ${mActiveDays} active days, avg ₹${(d.total / mActiveDays).toFixed(0)}/day (top: ${top.map(([c, a]) => `${c} ₹${a.toFixed(0)}`).join(', ')})\n`;
-            });
-        }
-        if (!hasRecent) {
-            summary += `\nRecent 10:\n`;
-            allExpenses.slice(0, 10).forEach(e => {
-                const d = e.date instanceof Date ? e.date : new Date(e.date);
-                summary += `  ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} ${e.expenseName} | ${e.category} | ₹${e.amount} | ${e.paymentMethod}\n`;
-            });
-        }
-    }
-
-    return summary;
+function pinButton(suggestion) {
+    const btn = document.createElement('button');
+    btn.className = 'pin-suggestion-btn';
+    btn.textContent = '📌 Pin: ' + shorten(suggestion, 50);
+    btn.onclick = () => {
+        pinSuggestion(suggestion);
+        btn.textContent = '✓ Pinned';
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+    };
+    return btn;
 }
 
 async function askAdvisor(quickPrompt) {
     const input = document.getElementById('chatInput');
+    const btn = document.getElementById('chatSendBtn');
     const query = quickPrompt || input.value.trim();
-    if (!query) return;
+    if (!query || btn.disabled) return;
 
     appendChat('user', query);
     input.value = '';
-
-    const btn = document.getElementById('chatSendBtn');
-    btn.disabled = true; btn.textContent = '...';
-
     if (!navigator.onLine) {
         appendChat('assistant', "I need an internet connection for chat. Your logs and analytics still work offline — try reconnecting and I'll be here.");
-        btn.disabled = false; btn.textContent = 'Send';
         return;
     }
+    btn.disabled = true; btn.textContent = '...';
 
     const summary = buildExpenseSummary(query);
-
-    // Detect language of CURRENT query only — chat history & expense names
-    // (often Bengali) otherwise bias the 8B model toward Bengali replies
-    // even when the user just typed English.
-    const queryLang = (() => {
-        const bn = (query.match(/[ঀ-৿]/g) || []).length;
-        const hi = (query.match(/[ऀ-ॿ]/g) || []).length;
-        const en = (query.match(/[a-zA-Z]/g) || []).length;
-        if (bn > 0 && bn >= hi && bn >= en * 0.3) return 'Bengali';
-        if (hi > 0 && hi >= en * 0.3) return 'Hindi';
-        return 'English';
-    })();
+    // Only this question decides the language: earlier turns and expense names,
+    // often Bengali, pull the 8B model towards Bengali otherwise.
+    const queryLang = replyLanguage(query);
 
     const systemPrompt = `You are a concise personal finance advisor analyzing an Indian user's expenses. Currency is INR (₹).
 Rules:
@@ -3273,21 +2309,9 @@ Rules:
 
     try {
         const reply = await callExpenseLLM(prompt, systemPrompt, false);
-
-        chatHistory.push({ role: 'user', text: query });
-        chatHistory.push({ role: 'assistant', text: reply });
-
-        const parts = reply.split('[SUGGESTIONS]');
-        const displayText = parts[0].trim();
-        let suggestions = [];
-        if (parts.length > 1) {
-            suggestions = parts[1].trim().split('\n')
-                .map(s => s.replace(/^[•\-\*]\s*/, '').trim())
-                .filter(s => s.length > 0);
-        }
-
-        appendChat('assistant', displayText, suggestions);
-
+        chatHistory.push({ role: 'user', text: query }, { role: 'assistant', text: reply });
+        const { text, suggestions } = splitSuggestions(reply);
+        appendChat('assistant', text, suggestions);
     } catch (err) {
         appendChat('assistant', 'Advisor error: ' + (err.message || 'Failed to reach advisor. Try again.'));
         console.error(err);
@@ -3296,27 +2320,12 @@ Rules:
     }
 }
 
-function appendChat(role, text, suggestions) {
+function appendChat(role, text, suggestions = []) {
     const container = document.getElementById('chatMessages');
     const msg = document.createElement('div');
     msg.className = `chat-msg ${role}`;
     msg.textContent = text;
-
-    if (role === 'assistant' && suggestions && suggestions.length > 0) {
-        suggestions.forEach(s => {
-            const btn = document.createElement('button');
-            btn.className = 'pin-suggestion-btn';
-            btn.textContent = '📌 Pin: ' + (s.length > 50 ? s.substring(0, 50) + '...' : s);
-            btn.onclick = () => {
-                pinSuggestion(s);
-                btn.textContent = '✓ Pinned';
-                btn.disabled = true;
-                btn.style.opacity = '0.5';
-            };
-            msg.appendChild(btn);
-        });
-    }
-
+    suggestions.forEach(s => msg.appendChild(pinButton(s)));
     container.appendChild(msg);
     container.scrollTop = container.scrollHeight;
 }
@@ -3327,63 +2336,38 @@ function appendChat(role, text, suggestions) {
 const AUTO_INSIGHT_MIN_TXNS = 5;
 let autoInsightInFlight = false;
 
-function insightLangName() {
-    const code = (VOICE_LANGS[currentVoiceLangIdx] || {}).code || 'en-IN';
-    if (code.startsWith('hi')) return 'Hindi';
-    if (code.startsWith('bn')) return 'Bengali';
-    return 'English';
-}
+function insightLangName() { return (VOICE_LANGS[currentVoiceLangIdx] || VOICE_LANGS[0]).name; }
 
 // Signature changes only when something material changes (period, txn
 // count, total) so we don't burn an LLM call every time the tab toggles.
 function autoInsightSignature() {
     const data = getFilteredData();
-    const total = data.reduce((s, e) => s + e.amount, 0);
-    const period = document.getElementById('filterMonth').value + '-' + document.getElementById('filterYear').value;
-    return `${period}|${data.length}|${Math.round(total)}`;
+    const { month, year } = getPeriod();
+    return `${month}-${year}|${data.length}|${Math.round(totalOf(data))}`;
 }
 
-function getAutoInsightCache() {
-    try { return JSON.parse(localStorage.getItem('autoInsightCache') || 'null'); } catch { return null; }
-}
+function getAutoInsightCache() { return readStored('autoInsightCache'); }
 
 function isSameCalendarDay(ts) {
-    if (!ts) return false;
-    const a = new Date(ts), b = new Date();
-    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    return !!ts && localYmd(new Date(ts)) === localYmd();
 }
 
-function renderAutoInsight(text, suggestions) {
+function renderAutoInsight(text, suggestions = []) {
     const body = document.getElementById('autoInsightBody');
-    if (!body) return;
     body.textContent = text;
-    if (suggestions && suggestions.length) {
-        const recs = document.createElement('div');
-        recs.className = 'insight-recs';
-        suggestions.forEach(s => {
-            const btn = document.createElement('button');
-            btn.className = 'pin-suggestion-btn';
-            btn.textContent = '📌 Pin: ' + (s.length > 50 ? s.substring(0, 50) + '…' : s);
-            btn.onclick = () => {
-                pinSuggestion(s);
-                btn.textContent = '✓ Pinned';
-                btn.disabled = true;
-                btn.style.opacity = '0.5';
-            };
-            recs.appendChild(btn);
-        });
-        body.appendChild(recs);
-    }
+    if (suggestions.length === 0) return;
+    const recs = document.createElement('div');
+    recs.className = 'insight-recs';
+    suggestions.forEach(s => recs.appendChild(pinButton(s)));
+    body.appendChild(recs);
 }
 
 async function generateAutoInsight(force = false) {
     const card = document.getElementById('autoInsightCard');
     const body = document.getElementById('autoInsightBody');
-    if (!card || !body) return;
 
-    const data = getFilteredData();
     // Too little data to say anything meaningful — keep the card hidden.
-    if (data.length < AUTO_INSIGHT_MIN_TXNS) { card.style.display = 'none'; return; }
+    if (getFilteredData().length < AUTO_INSIGHT_MIN_TXNS) { card.style.display = 'none'; return; }
     card.style.display = 'block';
 
     const lang = insightLangName();
@@ -3391,22 +2375,22 @@ async function generateAutoInsight(force = false) {
     const cache = getAutoInsightCache();
 
     // Serve cached digest instantly when nothing material changed today.
-    if (!force && cache && cache.key === cacheKey && isSameCalendarDay(cache.ts)) {
-        renderAutoInsight(cache.text, cache.suggestions || []);
+    if (!force && cache?.key === cacheKey && isSameCalendarDay(cache.ts)) {
+        renderAutoInsight(cache.text, cache.suggestions);
         return;
     }
 
     if (autoInsightInFlight) return;
 
     if (!navigator.onLine) {
-        if (cache && cache.text) renderAutoInsight(cache.text, cache.suggestions || []);
+        if (cache?.text) renderAutoInsight(cache.text, cache.suggestions);
         else body.innerHTML = '<div class="insight-muted">Connect to the internet to see fresh insights.</div>';
         return;
     }
 
     autoInsightInFlight = true;
     const refreshBtn = document.getElementById('insightRefresh');
-    if (refreshBtn) refreshBtn.classList.add('spinning');
+    refreshBtn.classList.add('spinning');
     body.innerHTML = '<div class="insight-loading"><span class="spinner" style="border:2px solid var(--border-color);border-top-color:var(--accent-color);margin-right:0;"></span>Analyzing your spending…</div>';
 
     try {
@@ -3422,27 +2406,19 @@ Rules:
 - End with the exact line [SUGGESTIONS] followed by 2-3 specific, quantified, actionable recommendations, each on its own line prefixed with "• ". Each must name a category and a concrete target, e.g. "Try to keep Eating out under ₹4,000 this month".`;
 
         const prompt = `Here is my expense data:\n\n${summary}\n\nGive me my proactive spending digest now.`;
-        const reply = await callExpenseLLM(prompt, systemPrompt, false);
-
-        const parts = reply.split('[SUGGESTIONS]');
-        const text = parts[0].trim();
-        let suggestions = [];
-        if (parts.length > 1) {
-            suggestions = parts[1].trim().split('\n')
-                .map(s => s.replace(/^[•\-\*]\s*/, '').trim())
-                .filter(s => s.length > 0);
-        }
-
+        const { text, suggestions } = splitSuggestions(await callExpenseLLM(prompt, systemPrompt, false));
         renderAutoInsight(text, suggestions);
-        localStorage.setItem('autoInsightCache', JSON.stringify({ key: cacheKey, text, suggestions, ts: Date.now() }));
+        writeStored('autoInsightCache', { key: cacheKey, text, suggestions, ts: Date.now() });
     } catch (err) {
         console.error('[AutoInsight]', err);
-        if (cache && cache.text) renderAutoInsight(cache.text, cache.suggestions || []);
+        if (cache?.text) renderAutoInsight(cache.text, cache.suggestions);
         else body.innerHTML = '<div class="insight-muted">Couldn\'t generate insights right now. Tap ↻ to retry.</div>';
     } finally {
         autoInsightInFlight = false;
-        if (refreshBtn) refreshBtn.classList.remove('spinning');
+        refreshBtn.classList.remove('spinning');
     }
+    // The period changed while waiting: this digest isn't about what's on screen.
+    if (autoInsightSignature() + '|' + insightLangName() !== cacheKey) generateAutoInsight();
 }
 
 /* ═══════════════════════════════════════════════════
@@ -3472,53 +2448,44 @@ const GOAL = {
     excluded: ['Rent/Maintenance'] // fixed / non-discretionary — never offered
 };
 
-const fmtInt = n => Math.round(n).toLocaleString('en-IN');
-function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
-function currentMonthKey() { return monthKey(new Date()); }
-function todayKey() { return new Date().toISOString().slice(0, 10); }
-function daysInMonthOf(year, monthIdx) { return new Date(year, monthIdx + 1, 0).getDate(); }
+const monthKey = date => localYmd(date).slice(0, 7); // YYYY-MM
+const currentMonthKey = () => monthKey(new Date());
 
-// Sum of a category's spend within a specific calendar month.
-function categorySpendInMonth(category, year, monthIdx) {
-    let sum = 0;
-    for (const e of allExpenses) {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        if (e.category === category && d.getFullYear() === year && d.getMonth() === monthIdx) sum += e.amount;
-    }
-    return sum;
+// First day of the month `ago` months before this one.
+function monthStart(ago = 0) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() - ago, 1);
 }
 
-// Month-to-date spend for a category in the current month.
-function categoryMTD(category) {
-    const now = new Date();
-    return categorySpendInMonth(category, now.getFullYear(), now.getMonth());
+function expensesInMonth(ago) {
+    const start = monthStart(ago), end = monthStart(ago - 1);
+    return allExpenses.filter(e => e.date >= start && e.date < end);
+}
+
+const categorySpend = (category, monthsAgo = 0) => totalOf(expensesInMonth(monthsAgo).filter(e => e.category === category));
+
+function dayOfThisMonth() {
+    const dim = new Date(monthStart(-1) - 1).getDate();
+    const dayOfMonth = new Date().getDate();
+    return { dim, dayOfMonth, daysLeft: dim - dayOfMonth };
 }
 
 // Minimum month total across the N completed months before the current one.
 // Returns null unless every one of those months has spend, so the min is a
 // real recurring floor and not an accidental zero from a tracking gap.
 function categoryBaselineMin(category) {
-    const now = new Date();
-    const totals = [];
-    for (let i = 1; i <= GOAL.lookbackMonths; i++) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        totals.push(categorySpendInMonth(category, d.getFullYear(), d.getMonth()));
-    }
-    if (totals.some(t => t <= 0)) return null;
-    return Math.min(...totals);
+    const totals = Array.from({ length: GOAL.lookbackMonths }, (_, i) => categorySpend(category, i + 1));
+    return totals.some(t => t <= 0) ? null : Math.min(...totals);
 }
 
 // Last completed month vs the month before it, for one category.
 function categoryRecentTrend(category) {
-    const now = new Date();
-    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prev = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-    const lastTotal = categorySpendInMonth(category, last.getFullYear(), last.getMonth());
-    const prevTotal = categorySpendInMonth(category, prev.getFullYear(), prev.getMonth());
+    const lastTotal = categorySpend(category, 1);
+    const prevTotal = categorySpend(category, 2);
     return {
         lastTotal, prevTotal,
-        lastName: last.toLocaleString('en', { month: 'long' }),
-        prevName: prev.toLocaleString('en', { month: 'long' }),
+        lastName: MONTH.format(monthStart(1)),
+        prevName: MONTH.format(monthStart(2)),
         rosePct: prevTotal > 0 ? (lastTotal - prevTotal) / prevTotal * 100 : null,
     };
 }
@@ -3532,23 +2499,7 @@ function spendRoseEnough(prevTotal, lastTotal, minRisePct = GOAL.minRisePct) {
 }
 
 /* ── storage ── */
-function getCategoryGoals() { return (userProfile && userProfile.categoryGoals) || {}; }
-
-let saveCategoryGoalsTimer = null;
-function persistCategoryGoals() {
-    clearTimeout(saveCategoryGoalsTimer);
-    saveCategoryGoalsTimer = setTimeout(async () => {
-        if (!currentUser || !userProfile) return;
-        try {
-            noteWrite();
-            await db.collection('users').doc(currentUser.uid).update({
-                categoryGoals: userProfile.categoryGoals || {}
-            });
-        } catch (err) {
-            console.warn('[Goals] Firestore save failed:', err.message);
-        }
-    }, 400);
-}
+const getCategoryGoals = () => userProfile?.categoryGoals || {};
 
 // Active goal for a category, only if it targets the current month.
 function activeGoalFor(category) {
@@ -3560,30 +2511,20 @@ function activeGoals() {
 }
 
 // Offer snoozes ("Not now") — device-local, scoped to the month.
-function getDismissedOffers() {
-    try { return JSON.parse(localStorage.getItem('goalOffersDismissed') || '{}'); } catch { return {}; }
-}
-function isOfferDismissed(category) {
-    return !!getDismissedOffers()[`${category}__${currentMonthKey()}`];
-}
-function dismissOfferKey(category) {
-    const d = getDismissedOffers();
-    d[`${category}__${currentMonthKey()}`] = true;
-    localStorage.setItem('goalOffersDismissed', JSON.stringify(d));
+const isOfferDismissed = category => !!readStored('goalOffersDismissed', {})[`${category}__${currentMonthKey()}`];
+function dismissOffer(category) {
+    writeStored('goalOffersDismissed', { ...readStored('goalOffersDismissed', {}), [`${category}__${currentMonthKey()}`]: true });
 }
 
 /* ── progress math ── */
 function goalProgress(goal) {
-    const now = new Date();
-    const dim = daysInMonthOf(now.getFullYear(), now.getMonth());
-    const dayOfMonth = now.getDate();
-    const daysLeft = dim - dayOfMonth;
-    const mtd = categoryMTD(goal.category);
+    const { dim, dayOfMonth, daysLeft } = dayOfThisMonth();
+    const mtd = categorySpend(goal.category);
     const dailyAvg = goal.target / dim;               // budgeted spend per day
     const paceLine = dailyAvg * dayOfMonth;           // where MTD "should" be by today
     const headroom = paceLine - mtd;                  // +ve ⇒ under pace, −ve ⇒ over
     const pctOfTarget = goal.target > 0 ? mtd / goal.target : 0;
-    const projected = dayOfMonth > 0 ? (mtd / dayOfMonth) * dim : mtd;
+    const projected = mtd / dayOfMonth * dim;
 
     let status;                                       // on-track | warn | danger
     if (mtd >= goal.target) status = 'danger';        // cap already blown
@@ -3592,19 +2533,14 @@ function goalProgress(goal) {
 
     // Escalating at-risk level: highest crossed threshold, but only while still
     // under the cap AND ahead of pace (so hitting 90% on-pace late doesn't alarm).
-    let riskLevel = null;
-    if (mtd < goal.target && mtd > paceLine) {
-        for (const lvl of GOAL.riskLevels) { if (pctOfTarget >= lvl) { riskLevel = lvl; break; } }
-    }
+    const riskLevel = (status === 'warn' && GOAL.riskLevels.find(level => pctOfTarget >= level)) || null;
     return { dim, dayOfMonth, daysLeft, mtd, dailyAvg, paceLine, headroom, pctOfTarget, projected, status, riskLevel };
 }
 
 // Can a fresh goal at `target` still be met given this month's spend so far?
 function isGoalAchievable(category, target) {
-    const now = new Date();
-    const dim = daysInMonthOf(now.getFullYear(), now.getMonth());
-    const daysLeft = dim - now.getDate();
-    const mtd = categoryMTD(category);
+    const { dim, daysLeft } = dayOfThisMonth();
+    const mtd = categorySpend(category);
     if (mtd >= target) return false;                  // already spent the whole target
     if (daysLeft <= 0) return false;                  // month is over
     const dailyAvg = target / dim;                    // initial daily pace = target ÷ days in month
@@ -3633,29 +2569,31 @@ function getGoalOfferCandidate() {
 }
 
 /* ── render ── */
+// A category name as an argument of an inline handler, whatever is in it.
+const inlineArg = name => encodeURIComponent(name).replace(/'/g, '%27');
+
 function renderGoals() {
     const area = document.getElementById('goalsArea');
-    if (!area) return;
     if (!userProfile) { area.innerHTML = ''; return; }
 
     let html = '';
 
     // 1) Active goals ordered by impact — biggest potential saving vs. last
     //    month first, so the goal that matters most is noticed first.
-    const active = activeGoals().map(g => ({ g, p: goalProgress(g) }));
-    active.sort((a, b) => (goalSaving(b.g) - goalSaving(a.g)) || (b.p.pctOfTarget - a.p.pctOfTarget));
+    const active = activeGoals().map(g => ({ g, p: goalProgress(g), saving: goalSaving(g) }));
+    active.sort((a, b) => (b.saving - a.saving) || (b.p.pctOfTarget - a.p.pctOfTarget));
     const n = active.length;
 
     if (n > 0) {
         if (n <= 3) {
             // Full-width stack.
-            html += `<div class="goals-list">${active.map(({ g }) => goalCardHTML(g)).join('')}</div>`;
+            html += `<div class="goals-list">${active.map(({ g, p }) => goalCardHTML(g, p)).join('')}</div>`;
         } else {
             // 4–6: two columns; >6: horizontal-scroll track. Both chunk into
             // condensed columns of 3, filled top-to-bottom by impact.
             let cols = '';
             for (let i = 0; i < n; i += 3)
-                cols += `<div class="goals-col">${active.slice(i, i + 3).map(({ g }) => goalCardHTML(g, true)).join('')}</div>`;
+                cols += `<div class="goals-col">${active.slice(i, i + 3).map(({ g, p }) => goalCardHTML(g, p, true)).join('')}</div>`;
             if (n <= 6) {
                 html += `<div class="goals-grid">${cols}</div>`;
             } else {
@@ -3672,7 +2610,7 @@ function renderGoals() {
     // 2) One offer (or an unreachable note) for the best candidate.
     const cand = getGoalOfferCandidate();
     if (cand) {
-        const enc = encodeURIComponent(cand.category);
+        const enc = inlineArg(cand.category);
         if (isGoalAchievable(cand.category, cand.target)) {
             html += goalOfferHTML(cand, enc);
         } else {
@@ -3707,13 +2645,11 @@ function scrollGoals(dir) {
     if (track) track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: 'smooth' });
 }
 
-function goalCardHTML(g, condensed = false) {
-    const p = goalProgress(g);
+function goalCardHTML(g, p, condensed = false) {
     const fillPct = Math.min(100, p.pctOfTarget * 100);
     const pacePct = Math.min(100, (p.dayOfMonth / p.dim) * 100);
     const fillClass = p.status === 'danger' ? 'over' : (p.status === 'warn' ? 'warn' : 'ok');
     const daysWord = `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`;
-    const dLeft = `${daysWord} left`;
 
     let statusLabel, statusClass;
     if (p.mtd >= g.target) { statusLabel = 'Over budget'; statusClass = 'danger'; }
@@ -3739,11 +2675,11 @@ function goalCardHTML(g, condensed = false) {
         <div class="goal-card-head">
             <span class="goal-card-name">${esc(g.category)}${condensed ? '' : ' goal'}</span>
             <span class="goal-status ${statusClass}">${statusLabel}</span>
-            <button class="goal-remove" title="Remove goal" onclick="removeGoal('${encodeURIComponent(g.category)}')">✕</button>
+            <button class="goal-remove" title="Remove goal" onclick="removeGoal('${inlineArg(g.category)}')">✕</button>
         </div>
         <div class="goal-numbers">
             <span><span class="spent">₹${fmtInt(p.mtd)}</span> <span class="target">/ ₹${fmtInt(g.target)}</span></span>
-            <span class="days">${dLeft}</span>
+            <span class="days">${daysWord} left</span>
         </div>
         <div class="goal-bar">
             <div class="goal-bar-fill ${fillClass}" style="width:${fillPct}%"></div>
@@ -3778,8 +2714,7 @@ function clampPct(v) {
 
 function updateOfferTarget(enc, baseMin) {
     const pct = clampPct(document.getElementById(`goalPct-${enc}`).value);
-    const preview = document.getElementById(`goalTargetPreview-${enc}`);
-    if (preview) preview.textContent = '₹' + fmtInt(Math.round(baseMin * pct / 100));
+    document.getElementById(`goalTargetPreview-${enc}`).textContent = '₹' + fmtInt(baseMin * pct / 100);
 }
 
 function setGoalFromOffer(enc, baseMin) {
@@ -3792,18 +2727,17 @@ function setGoalFromOffer(enc, baseMin) {
         toast('Already spent too much this month — try next month', 'error');
         return;
     }
-    if (!userProfile.categoryGoals) userProfile.categoryGoals = {};
-    userProfile.categoryGoals[category] = {
+    (userProfile.categoryGoals ??= {})[category] = {
         category, month: currentMonthKey(), target, pct,
-        baselineMin: baseMin, setOn: todayKey()
+        baselineMin: baseMin, setOn: localYmd()
     };
-    persistCategoryGoals();
+    saveProfileFieldSoon('categoryGoals');
     renderGoals();
     toast(`Goal set — keep ${category} under ₹${fmtInt(target)}`, 'success');
 }
 
 function snoozeGoalOffer(enc) {
-    dismissOfferKey(decodeURIComponent(enc));
+    dismissOffer(decodeURIComponent(enc));
     renderGoals();
 }
 
@@ -3811,8 +2745,8 @@ function removeGoal(enc) {
     const category = decodeURIComponent(enc);
     if (!userProfile || !userProfile.categoryGoals) return;
     delete userProfile.categoryGoals[category];
-    persistCategoryGoals();
-    dismissOfferKey(category);      // don't immediately re-offer the same category
+    saveProfileFieldSoon('categoryGoals');
+    dismissOffer(category);      // don't immediately re-offer the same category
     renderGoals();
     toast('Goal removed', '');
 }
@@ -3823,25 +2757,13 @@ function removeGoal(enc) {
    pop-up fires per app open — the single highest-priority goal, ranked by
    importance (potential saving = baseline − target) then achievability
    (budget still left, from MTD). */
-function getRiskShownMap() {
-    try { return JSON.parse(localStorage.getItem('goalRiskShown') || '{}'); } catch { return {}; }
-}
-function riskLevelShown(category) {
-    return getRiskShownMap()[`${category}__${currentMonthKey()}`] || 0;
-}
+const riskLevelShown = category => readStored('goalRiskShown', {})[`${category}__${currentMonthKey()}`] || 0;
 function markRiskShown(category, level) {
-    const m = getRiskShownMap();
-    m[`${category}__${currentMonthKey()}`] = level;
-    localStorage.setItem('goalRiskShown', JSON.stringify(m));
+    writeStored('goalRiskShown', { ...readStored('goalRiskShown', {}), [`${category}__${currentMonthKey()}`]: level });
 }
 // Potential monthly saving from a goal = last calendar month's total in that
 // category minus the target (what you'd keep vs. how you spent most recently).
-function goalSaving(g) {
-    const now = new Date();
-    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const lastMonthTotal = categorySpendInMonth(g.category, lm.getFullYear(), lm.getMonth());
-    return Math.max(0, lastMonthTotal - g.target);
-}
+const goalSaving = g => Math.max(0, categorySpend(g.category, 1) - g.target);
 
 function maybeShowGoalRiskPopups() {
     // Candidates: goals that crossed a new (higher) risk level not yet shown.
@@ -3892,26 +2814,16 @@ function notifyGoalAfterLog(category) {
    ═══════════════════════════════════════════════════ */
 // Per-category totals for the last complete month vs. the month before it.
 function monthlyReviewData() {
-    const now = new Date();
-    const review = new Date(now.getFullYear(), now.getMonth() - 1, 1); // just-ended month
-    const base = new Date(now.getFullYear(), now.getMonth() - 2, 1);   // month before that
-    const rY = review.getFullYear(), rM = review.getMonth();
-    const bY = base.getFullYear(), bM = base.getMonth();
-
-    const revMap = {}, baseMap = {};
-    let revTotal = 0, baseTotal = 0;
-    for (const e of allExpenses) {
-        const d = e.date instanceof Date ? e.date : new Date(e.date);
-        if (d.getFullYear() === rY && d.getMonth() === rM) { revMap[e.category] = (revMap[e.category] || 0) + e.amount; revTotal += e.amount; }
-        else if (d.getFullYear() === bY && d.getMonth() === bM) { baseMap[e.category] = (baseMap[e.category] || 0) + e.amount; baseTotal += e.amount; }
-    }
-    const rows = [];
-    for (const c of new Set([...Object.keys(revMap), ...Object.keys(baseMap)])) {
-        const r = revMap[c] || 0, b = baseMap[c] || 0;
-        rows.push({ category: c, review: r, base: b, delta: r - b });
-    }
-    const monthName = d => d.toLocaleString('en', { month: 'long' });
-    return { reviewName: monthName(review), baseName: monthName(base), revTotal, baseTotal, rows };
+    const review = expensesInMonth(1), base = expensesInMonth(2);
+    const reviewed = new Map(totalsBy(review, byCategory)), before = new Map(totalsBy(base, byCategory));
+    return {
+        reviewName: MONTH.format(monthStart(1)), baseName: MONTH.format(monthStart(2)),
+        revTotal: totalOf(review), baseTotal: totalOf(base),
+        rows: [...new Set([...reviewed.keys(), ...before.keys()])].map(category => {
+            const base = before.get(category) || 0;
+            return { category, base, delta: (reviewed.get(category) || 0) - base };
+        })
+    };
 }
 
 function pctLabel(delta, base) {
@@ -3921,13 +2833,9 @@ function pctLabel(delta, base) {
 
 // Shows the summary once per calendar month. Returns true if a modal was shown.
 function maybeShowMonthlySummary() {
-    const monthKeyNow = currentMonthKey();
-    let shown;
-    try { shown = localStorage.getItem('monthlySummaryShown'); } catch { shown = null; }
-    if (shown === monthKeyNow) return false;         // already seen this month
-
+    if (localStorage.getItem('monthlySummaryShown') === currentMonthKey()) return false;
     // Mark seen regardless — the trigger is "first open of the month".
-    try { localStorage.setItem('monthlySummaryShown', monthKeyNow); } catch { }
+    localStorage.setItem('monthlySummaryShown', currentMonthKey());
 
     const data = monthlyReviewData();
     // Need real data in both months for a meaningful comparison.
@@ -3989,14 +2897,12 @@ function closeMonthlySummary() {
 /* ═══════════════════════════════════════════════════
    PINNED SUGGESTIONS (localStorage → Add tab)
    ═══════════════════════════════════════════════════ */
-function getPinnedSuggestions() {
-    try { return JSON.parse(localStorage.getItem('pinnedSuggestions') || '[]'); } catch { return []; }
-}
-function savePinnedSuggestions(arr) { localStorage.setItem('pinnedSuggestions', JSON.stringify(arr)); }
+function getPinnedSuggestions() { return readStored('pinnedSuggestions', []); }
+function savePinnedSuggestions(list) { writeStored('pinnedSuggestions', list); }
 
 function pinSuggestion(text) {
     const p = getPinnedSuggestions();
-    if (p.some(s => s === text)) { toast('Already pinned', ''); return; }
+    if (p.includes(text)) { toast('Already pinned', ''); return; }
     p.unshift(text);
     savePinnedSuggestions(p);
     renderSuggestionsBanner();
@@ -4022,46 +2928,28 @@ function renderSuggestionsBanner() {
 }
 
 /* ═══════════════════════════════════════════════════
-   THEME TOGGLE
+   START
    ═══════════════════════════════════════════════════ */
-function toggleTheme() {
-    if (document.body.getAttribute('data-theme') === 'colorful') {
-        document.body.removeAttribute('data-theme');
-        localStorage.setItem('theme', 'original');
-    } else {
-        document.body.setAttribute('data-theme', 'colorful');
-        localStorage.setItem('theme', 'colorful');
-    }
-    if (currentUser && chartjsLoaded) refreshAnalytics();
-}
+// Charts take their colours from the theme when they are drawn.
+useTheme({ key: 'theme', dark: 'colorful', light: 'original', onChange: () => { if (isAnalyticsOpen()) refreshAnalytics(); } });
 
-(function () {
-    const saved = localStorage.getItem('theme');
-    if (saved === 'colorful') document.body.setAttribute('data-theme', 'colorful');
-    else if (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        document.body.setAttribute('data-theme', 'colorful');
-})();
+initMicBtn();
+initPasteZone();
 
-/* ═══════════════════════════════════════════════════
-   TOAST
-   ═══════════════════════════════════════════════════ */
-function toast(msg, type = '') {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.className = 'toast' + (type ? ' ' + type : '');
-    requestAnimationFrame(() => el.classList.add('show'));
-    setTimeout(() => el.classList.remove('show'), 2500);
-}
+closeOnBackdrop('expenseSheet', closeFormSheet);
+closeOnBackdrop('pasteSheet', closePasteZone);
+closeOnBackdrop('profileSheet', closeProfileSheet);
+closeOnBackdrop('editExpenseModal', closeEditModal);
+closeOnBackdrop('deleteModal', closeDeleteModal);
+closeOnBackdrop('goalRiskModal', closeGoalRiskModal);
+closeOnBackdrop('monthlySummaryModal', closeMonthlySummary);
+closeOnBackdrop('permModal', closePermModal);
 
-/* ═══════════════════════════════════════════════════
-   KEYBOARD SHORTCUT
-   ═══════════════════════════════════════════════════ */
 document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === 'a' && !e.metaKey && !e.ctrlKey) {
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === 'a' && !e.metaKey && !e.ctrlKey && document.getElementById('mainApp').style.display !== 'none') {
         e.preventDefault();
-        switchTab('add');
-        document.getElementById('expName').focus();
+        openFormSheet();
     }
     if (e.key === 'Escape') {
         closeLogCalendar();
@@ -4072,9 +2960,4 @@ document.addEventListener('keydown', e => {
     }
 });
 
-/* ═══════════════════════════════════════════════════
-   PWA — Service Worker Registration
-   ═══════════════════════════════════════════════════ */
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => { });
-}
+navigator.serviceWorker?.register('./sw.js').catch(() => { });

@@ -43,7 +43,7 @@ const EPILOGUE = `
   getRagIndex(){ return _ragIndex; },
   getCategoryPaymentStats(){ return _categoryPaymentStats; },
   setAutoInsightInFlight(v){ autoInsightInFlight = v; },
-  setProfileThemes(t){ window._profileThemes = t; },
+  setProfileThemes(t){ userProfile = { ...userProfile, themes: t }; },
   getUserProfile(){ return userProfile; },
   getPmEditingCard(){ return _pmEditingCard; },
   getOnboardCards(){ return onboardCards; },
@@ -63,7 +63,9 @@ function makeEl(id) {
       toggle(c, f) { if (f === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } else { f ? this._s.add(c) : this._s.delete(c); } },
       contains(c) { return this._s.has(c); },
     },
-    addEventListener() {}, removeEventListener() {},
+    // Kept, so a test can fire them: el.listeners.click.forEach(fn => fn(event))
+    listeners: {},
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }, removeEventListener() {},
     setAttribute(k, v) { this.dataset[k] = v; }, removeAttribute(k) { delete this.dataset[k]; },
     getAttribute() { return null; },
     appendChild(c) { this.children.push(c); return c; }, removeChild() {},
@@ -195,7 +197,7 @@ export function createApp({ captureTimers = false } = {}) {
     Chart: function () { return { destroy() {}, update() {} }; },
     JSON, Math, Date, parseInt, parseFloat, isNaN, isFinite,
     Object, Array, String, Number, Boolean, RegExp, Promise, Set, Map, WeakMap, WeakSet, Symbol, Error, TypeError, Intl,
-    encodeURIComponent, decodeURIComponent,
+    encodeURIComponent, decodeURIComponent, structuredClone,
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;

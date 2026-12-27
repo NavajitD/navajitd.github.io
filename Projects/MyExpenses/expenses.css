@@ -5,8 +5,6 @@
     --muted-color: #6b7280;
     --border-color: #e5e7eb;
     --font-sans: "Inconsolata", monospace;
-    --secondary-color: #374151;
-    --highlight-color: #f59e0b;
     --card-bg: #f9fafb;
     --card-hover: rgba(37, 99, 235, 0.03);
     --success-color: #10b981;
@@ -14,8 +12,6 @@
     --warning-color: #f59e0b;
     --input-bg: #fff;
     --input-border: #d1d5db;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
@@ -26,16 +22,12 @@
     --accent-color: #4ade80;
     --muted-color: #7a9476;
     --border-color: #2a3a28;
-    --secondary-color: #ea580c;
-    --highlight-color: #eab308;
     --card-bg: #1a2419;
     --card-hover: rgba(74, 222, 128, 0.05);
     --success-color: #4ade80;
     --danger-color: #f87171;
     --input-bg: #1e2b1d;
     --input-border: #344633;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
@@ -167,44 +159,6 @@ header {
 }
 
 /* ─── Tabs ─── */
-.tab-nav {
-    display: flex;
-    gap: 0;
-    margin-bottom: 2rem;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.tab-btn {
-    font-family: var(--font-sans);
-    font-size: 0.85rem;
-    font-weight: 500;
-    padding: 0.65rem 1.1rem;
-    background: none;
-    border: none;
-    color: var(--muted-color);
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    transition: all 0.2s ease;
-}
-
-.tab-btn:hover {
-    color: var(--text-color);
-}
-
-.tab-btn.active {
-    color: var(--accent-color);
-    border-bottom-color: var(--accent-color);
-}
-
-.tab-content {
-    display: none;
-    animation: fadeIn 0.25s ease;
-}
-
-.tab-content.active {
-    display: block;
-}
-
 /* ─── Section nav (Logs / Analytics) ─── */
 .section-nav {
     display: flex;
@@ -302,10 +256,6 @@ header {
 }
 
 /* ─── Quick Add Form ─── */
-.quick-add {
-    margin-bottom: 1rem;
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -880,36 +830,6 @@ header {
 
 .chart-container canvas {
     max-height: 380px;
-}
-
-.trend-toggle {
-    display: flex;
-    gap: 0;
-    margin-bottom: 1rem;
-    border: 1px solid var(--border-color);
-    border-radius: 5px;
-    overflow: hidden;
-    width: fit-content;
-}
-
-.trend-toggle-btn {
-    font-family: var(--font-sans);
-    font-size: 0.78rem;
-    padding: 0.35rem 0.85rem;
-    background: var(--bg-color);
-    border: none;
-    cursor: pointer;
-    color: var(--muted-color);
-    transition: all 0.2s ease;
-}
-
-.trend-toggle-btn.active {
-    background: var(--accent-color);
-    color: #fff;
-}
-
-.trend-toggle-btn:not(:last-child) {
-    border-right: 1px solid var(--border-color);
 }
 
 .category-table {
@@ -2280,11 +2200,6 @@ header {
         font-size: 1.05rem;
     }
 
-    .tab-btn {
-        padding: 0.55rem 0.8rem;
-        font-size: 0.8rem;
-    }
-
     .filter-row {
         flex-direction: column;
     }
@@ -2321,7 +2236,7 @@ header {
     flex-direction: column;
     align-items: center;
     gap: 0.85rem;
-    transform: translate(var(--fx, 0px), var(--fy, 0px));
+    animation: drift 10s ease-in-out infinite;
     position: relative;
     z-index: 1;
 }
@@ -2429,14 +2344,31 @@ header {
     color: var(--accent-color);
 }
 
+/* The mic and the three buttons around it drift, each a quarter turn behind the
+   last. `translate` leaves `transform` free for their place on the arc. */
+@keyframes drift {
+    0%, 100% { translate: 4px 0; }
+    25% { translate: 0 9px; }
+    50% { translate: -4px 1px; }
+    75% { translate: 2px -9px; }
+}
+
+#arcPhoto { animation-delay: -2.5s; }
+#arcPaste { animation-delay: -5s; }
+#arcForm { animation-delay: -7.5s; }
+
+@media (prefers-reduced-motion: reduce) {
+    #micFloat, .arc-btn { animation: none; }
+}
+
 /* ─── Arc buttons ─── */
 .arc-btn {
     position: absolute;
     /* anchor at mic centre: stage padding-top + mic radius */
     top: calc(0.75rem + 48px);
     left: 50%;
-    transform: translate(calc(-50% + var(--ax, 0px) + var(--fx, 0px)),
-            calc(-50% + var(--ay, 0px) + var(--fy, 0px)));
+    transform: translate(calc(-50% + var(--ax, 0px)), calc(-50% + var(--ay, 0px)));
+    animation: drift 10s ease-in-out infinite;
     display: flex;
     flex-direction: column;
     align-items: center;

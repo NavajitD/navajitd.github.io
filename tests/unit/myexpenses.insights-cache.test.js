@@ -34,7 +34,7 @@ test('isSameCalendarDay is true only for today', () => {
 
 // ── pinned suggestions ──────────────────────────────────────────────────────
 test('getPinnedSuggestions starts empty', () => {
-  assert.deepEqual(app.ctx.getPinnedSuggestions(), []);
+  assert.deepEqual(plain(app.ctx.getPinnedSuggestions()), []);
 });
 
 test('pinSuggestion stores newest-first and de-duplicates', () => {

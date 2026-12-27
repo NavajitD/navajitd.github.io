@@ -491,13 +491,13 @@ describe('LLM parse integration', () => {
     assert.doesNotMatch(app.ctx.buildParseSystemInstruction(), /Card numbers:/);
   });
 
-  test('callGeminiParseText applies the last-4 override to the model output', async () => {
+  test('parseExpenseText applies the last-4 override to the model output', async () => {
     const app = createApp();
     app.t.setUserProfile(cardProfile());
     app.t.setExpenses([]);
     let seenSystem = '';
     app.ctx.callExpenseLLM = async (prompt, system) => { seenSystem = system; return { name: 'Amazon', amount: 1250, paymentMethod: 'Credit card' }; };
-    const out = plain(await app.ctx.callGeminiParseText('INR 1,250.00 spent using ICICI Bank Card XX9876 on AMAZON'));
+    const out = plain(await app.ctx.parseExpenseText('INR 1,250.00 spent using ICICI Bank Card XX9876 on AMAZON'));
     assert.equal(out.paymentMethod, 'CC - Neucard');
     assert.match(seenSystem, /Neucard ends in 9876/);
   });
@@ -551,9 +551,10 @@ describe('profile sheet: open / close / render', () => {
   test('backdrop click closes, click inside the panel does not', () => {
     const app = profileApp();
     app.ctx.openProfileSheet();
-    app.ctx.handleProfileSheetClick({ target: app.el('somethingInside') });
+    const click = target => app.el('profileSheet').listeners.click.forEach(fn => fn({ target }));
+    click(app.el('somethingInside'));
     assert.ok(app.el('profileSheet').classList.contains('show'));
-    app.ctx.handleProfileSheetClick({ target: app.el('profileSheet') });
+    click(app.el('profileSheet'));
     assert.ok(!app.el('profileSheet').classList.contains('show'));
   });
 
@@ -818,8 +819,8 @@ describe('expense form uses the selected card', () => {
   test('card radios refresh the billing info when changed', () => {
     const app = profileApp();
     app.ctx.applyUserProfile();
-    assert.match(app.el('cardPickerRadios').innerHTML, /onchange="saveLastSelectedCard\(this\.value\); updateBillingInfo\(\);"/);
-    assert.match(app.el('editCardPickerRadios').innerHTML, /onchange="saveLastSelectedCard\(this\.value\); updateEditBillingInfo\(\);"/);
+    assert.match(app.el('cardPickerRadios').innerHTML, /onchange="saveLastSelectedCard\(this\.value\); updateBillingInfo\(''\);"/);
+    assert.match(app.el('editCardPickerRadios').innerHTML, /onchange="saveLastSelectedCard\(this\.value\); updateBillingInfo\('edit'\);"/);
   });
 
   test('updateBillingInfo shows the selected card’s cycle and due date', () => {
@@ -835,12 +836,12 @@ describe('expense form uses the selected card', () => {
     assert.equal(app.el('billingInfo').textContent, 'Billing Cycle: Feb 25 - Mar 25');
   });
 
-  test('updateEditBillingInfo uses the edit form’s card', () => {
+  test('updateBillingInfo for the edit form uses the edit form’s card', () => {
     const app = profileApp();
     app.el('editExpPayment').value = 'Credit card';
     app.el('editExpDate').value = '2026-12-25';
     withCheckedCard(app, 'editCardType', 'Neucard');
-    app.ctx.updateEditBillingInfo();
+    app.ctx.updateBillingInfo('edit');
     assert.equal(app.el('editBillingInfo').textContent, 'Billing Cycle: Dec 21 - Jan 20 · Due Feb 8');
   });
 
