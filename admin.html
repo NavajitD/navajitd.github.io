@@ -431,10 +431,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function showAlert(el, msg) { el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 6000); }
-function readTime(text) { return Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 200)) + ' min read'; }
-function todayISO() { return new Date().toISOString().slice(0, 10); }
 function escHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-function fmtBytes(b) { return b > 1e6 ? (b/1e6).toFixed(1) + ' MB' : Math.round(b/1024) + ' KB'; }
 
 // ════════════════════════════════════════════════════════════════════════════
 //  METRICS

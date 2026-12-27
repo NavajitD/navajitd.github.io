@@ -230,8 +230,6 @@
             --font-sans: "Inconsolata", monospace;
             --secondary-color: #374151;
             --highlight-color: #f59e0b;
-            --success-color: #10b981;
-            --warning-color: #f59e0b;
         }
 
         [data-theme="colorful"] {
@@ -242,8 +240,6 @@
             --border-color: #bbf7d0;
             --secondary-color: #ea580c;
             --highlight-color: #eab308;
-            --success-color: #059669;
-            --warning-color: #d97706;
         }
 
         * {
@@ -428,12 +424,6 @@
             margin-bottom: 4rem;
         }
 
-        .section-title {
-            font-size: 1.5rem;
-            font-weight: 600;
-            margin-bottom: 2rem;
-        }
-
         .project-item {
             margin-bottom: 2.5rem;
             padding-bottom: 2.5rem;
@@ -499,20 +489,6 @@
         .project-links a {
             font-size: 0.9rem;
             text-decoration: underline;
-        }
-
-        /* Blog CTA link */
-        .blog-cta {
-            font-size: 0.875rem;
-            color: var(--muted-color);
-            border-bottom: 1px dashed var(--muted-color);
-            transition: all 0.2s ease;
-        }
-
-        .blog-cta:hover {
-            color: var(--accent-color);
-            border-bottom-color: var(--accent-color);
-            text-decoration: none;
         }
 
         /* Download CTA */
@@ -648,16 +624,6 @@
             color: var(--accent-color);
         }
 
-        .status-experiment {
-            background-color: rgba(139, 92, 246, 0.1);
-            color: #7c3aed;
-        }
-
-        [data-theme="colorful"] .status-experiment {
-            background-color: rgba(234, 179, 8, 0.1);
-            color: var(--highlight-color);
-        }
-
         .status-waitlist {
             background-color: rgba(245, 158, 11, 0.12);
             color: #b45309;
@@ -682,7 +648,9 @@
 
         .footer-links {
             display: flex;
-            gap: 1.5rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: .5rem 1.5rem;
         }
 
         @media (max-width: 640px) {
@@ -731,6 +699,7 @@
 </head>
 
 <body class="theme-transition" data-theme="colorful">
+    <script>if (localStorage.getItem('theme') === 'original') document.body.removeAttribute('data-theme'); // before the first paint</script>
     <header>
         <div class="header-left">
             <div class="logo"><a href="/">Navajit D</a></div>
@@ -928,7 +897,6 @@
                 water, weight, exercise, and sleep. Installable as PWA, and forever free.</p>
             <div class="project-links">
                 <a href="/Projects/HealThee/health.html" aria-label="Launch HealThee">Launch</a>
-                <!--<a href="/blog.html#latest" id="healthBlogCta" data-target-title="Death of SaaS and Other Clickbaits"> Read more </a>-->
             </div>
             <details class="project-instructions">
                 <summary>How to Use</summary>
@@ -1034,8 +1002,6 @@
     <script>
         const themeToggle = document.getElementById('themeToggle');
         const body = document.body;
-        const savedTheme = localStorage.getItem('theme');
-        if (savedTheme === 'original') body.removeAttribute('data-theme');
 
         themeToggle.addEventListener('click', function () {
             const current = body.getAttribute('data-theme');
@@ -1043,10 +1009,6 @@
             else { body.setAttribute('data-theme', 'colorful'); localStorage.setItem('theme', 'colorful'); }
             themeToggle.style.opacity = '0.7';
             setTimeout(() => { themeToggle.style.opacity = '1'; }, 150);
-        });
-
-        themeToggle.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); themeToggle.click(); }
         });
 
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1072,50 +1034,6 @@
             a.href = 'https://mrsfont.web.app/get/' + browser;
             a.textContent = '↓ Download for ' + name;
             a.setAttribute('aria-label', 'Download the Mrs Font extension for ' + name);
-        })();
-
-        // Dynamically update the HealthTracker+ blog CTA to link to the newest post
-        // Uses the same Apps Script proxy as blog.html (no API key exposed)
-        (async function updateBlogCta() {
-            const SCRIPT_URL = '' || localStorage.getItem('blog_script_url') || ''; // Same URL as blog.html
-            if (!SCRIPT_URL) return; // CTA stays as /blog.html#latest fallback
-
-            function jsonp(url, params) {
-                return new Promise((resolve, reject) => {
-                    const cb = '__pc_' + Math.random().toString(36).slice(2);
-                    const u = new URL(url);
-                    Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-                    u.searchParams.set('prefix', cb);
-                    let done = false;
-                    window[cb] = (d) => { if (done) return; done = true; cleanup(); resolve(d); };
-                    const s = document.createElement('script'); s.src = u.toString(); s.async = true;
-                    s.onerror = () => { if (done) return; done = true; cleanup(); reject(); };
-                    function cleanup() { try { delete window[cb] } catch (e) { } s.remove(); }
-                    document.head.appendChild(s);
-                });
-            }
-
-            try {
-                const res = await smartFetch(SCRIPT_URL, { action: 'list' });
-                if (res?.ok && res.posts?.length > 0) {
-                    // Selects the Health Tracker CTA, plus any future CTA you add the data attribute to
-                    const ctas = document.querySelectorAll('#healthBlogCta, [data-target-title]');
-
-                    ctas.forEach(cta => {
-                        const targetTitle = cta.getAttribute('data-target-title');
-
-                        // Find the post by title (case-insensitive), or fallback to the latest post if not found
-                        const targetPost = targetTitle
-                            ? (res.posts.find(p => p.title.toLowerCase() === targetTitle.toLowerCase()) || res.posts[0])
-                            : res.posts[0];
-
-                        // Apply the exact ID and modTime for caching
-                        if (targetPost) {
-                            cta.href = `/blog-post.html?id=${targetPost.id}&mod=${targetPost.modifiedTime}`;
-                        }
-                    });
-                }
-            } catch (e) { /* fallback link is fine */ }
         })();
     </script>
 </body>

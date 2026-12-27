@@ -91,16 +91,12 @@
             --muted-color: #4d7c0f;
             --border-color: #bbf7d0;
             --secondary-color: #ea580c;
-            --highlight-color: #eab308;
             --success-color: #059669;
-            --warning-color: #d97706;
         }
         
         :root {
             --secondary-color: #374151;
-            --highlight-color: #f59e0b;
             --success-color: #10b981;
-            --warning-color: #f59e0b;
         }
         
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -338,7 +334,7 @@
             font-size: 0.875rem; color: var(--muted-color);
             display: flex; justify-content: space-between; align-items: center;
         }
-        .footer-links { display: flex; gap: 1.5rem; }
+        .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; }
         
         @media (max-width: 640px) {
             body { padding: 2rem 1rem; }
@@ -370,6 +366,10 @@
     </style>
 </head>
 <body class="theme-transition">
+    <script>
+        // Before the first paint: the theme chosen here, else the colourful one for a dark device.
+        if ((localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'colorful' : '')) === 'colorful') document.body.setAttribute('data-theme', 'colorful');
+    </script>
     <header>
         <div class="header-left">
             <div class="logo"><a href="/">Navajit D</a></div>
@@ -703,8 +703,6 @@
     <script>
         const themeToggle = document.getElementById('themeToggle');
         const body = document.body;
-        const currentTheme = localStorage.getItem('theme') || 'original';
-        if (currentTheme === 'colorful') body.setAttribute('data-theme', 'colorful');
         
         themeToggle.addEventListener('click', function() {
             const current = body.getAttribute('data-theme');
@@ -714,12 +712,7 @@
             setTimeout(() => { themeToggle.style.opacity = '1'; }, 150);
         });
         
-        themeToggle.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); themeToggle.click(); }
-        });
-        
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
-        if (!localStorage.getItem('theme') && prefersDark.matches) body.setAttribute('data-theme', 'colorful');
         prefersDark.addEventListener('change', (e) => {
             if (!localStorage.getItem('theme')) {
                 if (e.matches) body.setAttribute('data-theme', 'colorful');
