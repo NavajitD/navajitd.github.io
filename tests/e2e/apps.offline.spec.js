@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 
 const APPS = [
   { name: 'MyExpenses', page: '/Projects/MyExpenses/expenses.html', cache: 'expenses-app', old: 'expense-tracker-v16', probe: 'renderGoals' },
-  { name: 'HealThee', page: '/Projects/HealThee/health.html', cache: 'healthee-app', old: 'healthee-v10', probe: 'renderWaterModal' },
+  { name: 'HealThee', page: '/Projects/HealThee/health.html', cache: 'healthee-app', old: 'healthee-v10', probe: 'openFoodModal' },
 ];
 
 const cacheNames = page => page.evaluate(() => caches.keys());

@@ -28,7 +28,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Health">
-  <link rel="stylesheet" href="/Projects/HealThee/health.css?v=83c43dde">
+  <link rel="stylesheet" href="/Projects/HealThee/health.css?v=f03aee74">
 
   <!-- Deferred, so they download alongside the page and run in this order.
        The loading animation goes first: it plays while the SDKs download. -->
@@ -38,8 +38,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script type="module" src="./gamification/index.js"></script>
-  <script defer src="/Projects/shared/kit.js?v=b364a6ed"></script>
-  <script defer src="/Projects/HealThee/health.js?v=747d193a"></script>
+  <script defer src="/Projects/shared/kit.js?v=2a119e8e"></script>
+  <script defer src="/Projects/HealThee/health.js?v=72346e99"></script>
 </head>
 
 <body>
@@ -136,7 +136,7 @@
           d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
       </svg></div>
     <h2>App is Full</h2>
-    <p>This app is limited to 5 users. Contact the admin for access.</p>
+    <p>All places are taken. Contact the admin for access.</p>
     <button class="login-btn" onclick="signOut()" style="background:var(--muted);">Sign Out</button>
   </div>
 
@@ -264,7 +264,7 @@
   </div>
 
   <!-- Chat Popup Overlay -->
-  <div class="chat-popup-overlay hidden" id="chatPopupOverlay" onclick="handlePopupOverlayClick(event)">
+  <div class="chat-popup-overlay hidden" id="chatPopupOverlay">
     <div class="chat-popup">
       <div class="chat-popup-head">
         <div class="chat-popup-title">

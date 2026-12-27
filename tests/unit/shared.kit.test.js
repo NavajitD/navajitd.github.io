@@ -69,7 +69,7 @@ describe('requestLLM', () => {
 
 describe('startDictation', () => {
   // A SpeechRecognition whose sessions the test drives by hand.
-  function speech(globals = {}) {
+  function speech(globals = {}, options = {}) {
     const sessions = [];
     class SpeechRecognition {
       constructor() { sessions.push(this); }
@@ -79,7 +79,7 @@ describe('startDictation', () => {
     }
     const heard = [], ends = [];
     const { ctx } = kit({ SpeechRecognition, ...globals });
-    const dictation = ctx.startDictation({ lang: 'en-IN', onStart() {}, onText: t => heard.push(t), onEnd: (...a) => ends.push(a) });
+    const dictation = ctx.startDictation({ lang: 'en-IN', onStart() {}, onText: t => heard.push(t), onEnd: (...a) => ends.push(a), ...options });
     return { sessions, heard, ends, dictation };
   }
 
@@ -93,6 +93,15 @@ describe('startDictation', () => {
     dictation.stop();
     sessions[1].onend();
     assert.deepEqual(ends, [['two hundred groceries', null]]);
+  });
+
+  test('once: ends at the first pause', () => {
+    const { sessions, ends } = speech({}, { once: true });
+    assert.equal(sessions[0].continuous, false);
+    sessions[0].hear('how much protein is left');
+    sessions[0].onend();
+    assert.deepEqual(ends, [['how much protein is left', null]]);
+    assert.equal(sessions.length, 1);
   });
 
   test('ends once, even if the browser never says it did', () => {

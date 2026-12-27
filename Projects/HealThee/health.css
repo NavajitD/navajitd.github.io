@@ -229,43 +229,6 @@ header {
   align-items: center
 }
 
-.user-dropdown {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: .3rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
-  padding: .25rem;
-  min-width: 130px;
-  display: none;
-  z-index: 50
-}
-
-.user-dropdown.show {
-  display: block
-}
-
-.user-dropdown button {
-  font-family: var(--font);
-  font-size: .8rem;
-  width: 100%;
-  text-align: left;
-  padding: .45rem .6rem;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--text);
-  border-radius: 4px;
-  transition: background .15s
-}
-
-.user-dropdown button:hover {
-  background: var(--card)
-}
-
 /* Login */
 .login-screen {
   display: flex;
@@ -751,9 +714,16 @@ header {
 }
 
 .form-field input,
-.form-field select {
+.form-field select,
+.onboard-section .text-input {
+  height: 2.4rem
+}
+
+.form-field input,
+.form-field select,
+.text-input {
   box-sizing: border-box;
-  height: 2.4rem;
+  min-width: 0;
   font-family: var(--font);
   font-size: .8rem;
   padding: .45rem .6rem;
@@ -767,7 +737,8 @@ header {
 }
 
 .form-field input:focus,
-.form-field select:focus {
+.form-field select:focus,
+.text-input:focus {
   border-color: var(--accent)
 }
 
@@ -1229,11 +1200,6 @@ header {
   color: var(--accent)
 }
 
-/* Chart bars */
-.chart-section {
-  margin-bottom: .6rem
-}
-
 .chart-title {
   font-size: .68rem;
   font-weight: 600;
@@ -1354,27 +1320,11 @@ header {
   display: block
 }
 
-.trend-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: .55rem;
-  color: var(--muted);
-  margin-top: .2rem
-}
-
 /* Danger Zone */
 .danger-zone {
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid var(--border)
-}
-
-.danger-zone-label {
-  font-size: .68rem;
-  text-transform: uppercase;
-  letter-spacing: .05em;
-  color: var(--danger);
-  margin-bottom: .5rem
 }
 
 .delete-btn {
@@ -1473,16 +1423,6 @@ header {
   grid-column: 1/-1
 }
 
-/* Filter controls */
-.filter-controls {
-  display: flex;
-  gap: .4rem;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-bottom: 1rem
-}
-
 .filter-btn {
   padding: .3rem .6rem;
   border: 1px solid var(--border);
@@ -1547,13 +1487,6 @@ header {
 ::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 2px
-}
-
-/* Chat / Advisor */
-.chat-section {
-  margin-top: 1rem;
-  padding-top: .8rem;
-  border-top: 1px solid var(--border)
 }
 
 .chat-messages {
@@ -1965,6 +1898,10 @@ body.tab-care .float-cta-pill {
 }
 
 /* Profile Modal */
+.profile-modal .modal {
+  max-height: 90vh
+}
+
 .profile-modal .modal-body {
   padding: 1rem
 }
@@ -2002,7 +1939,7 @@ body.tab-care .float-cta-pill {
   border-color: var(--accent)
 }
 
-.profile-option.selected {
+.profile-option:has(input:checked) {
   border-color: var(--accent);
   background: var(--hover)
 }
@@ -2102,42 +2039,19 @@ body.tab-care .float-cta-pill {
   border-color: var(--accent)
 }
 
-.profile-chip.active {
+.profile-chip:has(input:checked) {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff
 }
 
-[data-theme="dark"] .profile-chip.active {
+[data-theme="dark"] .profile-chip:has(input:checked) {
   color: #0a1f00
 }
 
 .profile-chip i {
   width: 14px;
   height: 14px
-}
-
-.gamified-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  padding: .25rem .6rem;
-  border-radius: 20px;
-  font-size: .68rem;
-  font-weight: 600;
-  background: linear-gradient(135deg, var(--warn), var(--orange));
-  color: #fff;
-  opacity: .7
-}
-
-/* Lucide icon helper */
-.icon-inline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1em;
-  height: 1em;
-  vertical-align: -0.125em
 }
 
 .card-title i,
@@ -2353,14 +2267,6 @@ body.tab-care .float-cta-pill {
 
 .ob-nav .btn-secondary {
   padding: .65rem .9rem;
-}
-
-.ob-reassure {
-  font-size: .7rem;
-  color: var(--muted);
-  text-align: center;
-  margin-top: .6rem;
-  font-style: italic;
 }
 
 /* FTUE overlay */

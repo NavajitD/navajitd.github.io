@@ -10,6 +10,7 @@ const MON = '2026-08-03';
 async function boot(page) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof window.evalNudges === 'function', { timeout: 8000 });
+  await expect(page.locator('#loginScreen')).toBeVisible(); // signed out: nothing resets the page after this
   await page.evaluate(() => {
     document.querySelectorAll('.screen, #loginScreen, #authScreen').forEach(d => { d.style.display = 'none'; });
     const app = document.getElementById('mainApp'); if (app) app.style.display = 'block';

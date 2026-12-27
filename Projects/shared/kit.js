@@ -131,11 +131,12 @@ const canDictate = () => !!(window.SpeechRecognition || window.webkitSpeechRecog
 
 // Listens until stop(). Browsers, phones above all, end a session on their own
 // even with continuous = true, so it starts another and carries the words over.
+//   once                 end at the first pause instead
 //   onStart()            listening
 //   onText(text)         everything heard so far
 //   onEnd(text, error)   once, at the end; error is the browser's code, if any
 // Returns { stop }, or null if it could not even start.
-function startDictation({ lang, onStart, onText, onEnd }) {
+function startDictation({ lang, once = false, onStart, onText, onEnd }) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let session = null, heard = '', earlier = '', stopped = false, ended = false, error = null, giveUpTimer = null;
 
@@ -151,7 +152,7 @@ function startDictation({ lang, onStart, onText, onEnd }) {
     session.lang = lang;
     session.interimResults = true;
     session.maxAlternatives = 1;
-    session.continuous = true;
+    session.continuous = !once;
     session.onstart = () => onStart();
     session.onresult = e => {
       const results = Array.from(e.results);
@@ -168,7 +169,7 @@ function startDictation({ lang, onStart, onText, onEnd }) {
       error = e.error;
     };
     session.onend = () => {
-      if (stopped) { end(); return; }
+      if (stopped || once) { end(); return; }
       earlier = heard;
       try { listen(); } catch { end(); }
     };

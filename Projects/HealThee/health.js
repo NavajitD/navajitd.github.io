@@ -1,32 +1,27 @@
 /* ═══════════════════════════════════════════════════
    CONFIG SETTINGS
    ═══════════════════════════════════════════════════ */
-const firebaseConfig = {
+const { auth, db } = startFirebase({
   apiKey: "AIzaSyCoNi8TvF5IvS59Yn_5LIkB74LoOY8RmtM",
   authDomain: "healthee-7e468.firebaseapp.com",
   projectId: "healthee-7e468",
   storageBucket: "healthee-7e468.firebasestorage.app",
   messagingSenderId: "343148263862",
   appId: "1:343148263862:web:7b104ed9f00c5d74296917"
-};
+});
 
 const MAX_USERS = 25;
-const HEIGHT_CM = 162;
-firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
-db.enablePersistence({ synchronizeTabs: true }).catch(() => { });
+const DEFAULT_HEIGHT_CM = 162;
 
 /* ═══════════════════════════════════════════════════
    STATE
    ═══════════════════════════════════════════════════ */
 let currentUser = null;
+let userProfile = null;  // users/{uid}.profile
+let eventsData = [];     // users/{uid}.events
 let currentTab = "fuel";
-let selectedDate = null;
+let selectedDate = null; // the day on screen, always the one dayData holds
 let dayData = null;
-let chatHistory = [];
-let userProfile = null; // Profile settings from Firestore
-let eventsData = []; // Persisted across sessions in Firestore
 
 /* ═══════════════════════════════════════════════════
    CONSTANTS: Plan, workouts, supplements, targets
@@ -35,15 +30,6 @@ const TARGETS = {
   calTraining: 2050, calRest: 1850,
   protein: 137, carbs: 220, fat: 62, fiber: 30,
   water: 3500, sleep: 8, steps: 8000, burn: 400
-};
-
-const AESTHETIC_GOALS = {
-  weight: 57,
-  bodyFat: 12,
-  waist: 72,
-  swRatio: 1.6,
-  skeletalMuscle: 28,
-  visceralFat: 4
 };
 
 const MEAL_ICONS = { "Breakfast": "coffee", "Mid-Morning": "apple", "Lunch": "sun", "Afternoon": "coffee", "Dinner": "sunset", "Before Bed": "moon", "Snack": "cookie" };
@@ -100,15 +86,15 @@ const SKINCARE_TASKS = [
   { id: "pm_spot", label: "PM: Spot-treat (adapalene/SA)", req: false }
 ];
 
-const HAIRCARE_SCHEDULE = {
-  1: [{ id: "hc_keto", label: "Ketoconazole shampoo" }, { id: "hc_cond", label: "Conditioner (lengths)" }, { id: "hc_serum", label: "Serum/oil on ends" }],
-  2: [{ id: "hc_rinse", label: "Water rinse only" }],
-  3: [{ id: "hc_rotate", label: "Rotation shampoo" }, { id: "hc_cond", label: "Conditioner" }, { id: "hc_serum", label: "Serum/oil" }],
-  4: [{ id: "hc_rinse", label: "Water rinse only" }],
-  5: [{ id: "hc_keto", label: "Ketoconazole shampoo" }, { id: "hc_cond", label: "Conditioner" }, { id: "hc_serum", label: "Serum/oil" }],
-  6: [{ id: "hc_mask", label: "Repair mask (weekly)" }, { id: "hc_serum", label: "Serum/oil if needed" }],
-  0: [{ id: "hc_light", label: "Light day (rinse or none)" }, { id: "hc_serum", label: "Serum/oil if needed" }]
-};
+const HAIRCARE_TASKS = [
+  { id: "hc_keto", label: "Ketoconazole shampoo", days: [1, 5] },
+  { id: "hc_rotate", label: "Rotation shampoo", days: [3] },
+  { id: "hc_rinse", label: "Water rinse only", days: [2, 4] },
+  { id: "hc_mask", label: "Repair mask (weekly)", days: [6] },
+  { id: "hc_light", label: "Light day (rinse or none)", days: [0] },
+  { id: "hc_cond", label: "Conditioner (lengths)", days: [1, 3, 5] },
+  { id: "hc_serum", label: "Serum/oil on ends", days: [0, 1, 3, 5, 6] }
+];
 
 const WORKOUT_PLAN = {
   1: { name: "Upper Push (V-taper Shoulders + Chest)", exercises: ["Incline DB Press 4×6-10", "Flat Press 3×8-12", "Seated OHP 3×6-10", "Cable/Pec-Deck Fly 2-3×12-15", "Lateral Raise (cable) 4×12-20", "Triceps Rope Pressdown 3×10-15", "Push-ups 2×failure (optional)"] },
@@ -273,14 +259,6 @@ const PELVIC_EXERCISES = [
   { id: "pf_set2_fast", label: "Set 2: Fast pulses × 10", kcal: 2 }
 ];
 
-const FLEXIBILITY_TASKS = [
-  { id: "flex_hips", label: "Hip flexor stretch 45s/side" },
-  { id: "flex_hams", label: "Hamstring stretch 45s/side" },
-  { id: "flex_chest", label: "Doorway pec stretch 45s/side" },
-  { id: "flex_thoracic", label: "Thoracic openers 6/side" },
-  { id: "flex_breathing", label: "2 min slow nasal breathing" }
-];
-
 const WARMUP_PLAN = {
   1: [{ id: "wu1_1", label: "Arm circles 30s each direction", kcal: 5 }, { id: "wu1_2", label: "Band pull-aparts × 15", kcal: 8 }, { id: "wu1_3", label: "Wall slides × 10", kcal: 5 }, { id: "wu1_4", label: "Push-up walkouts × 5", kcal: 10 }, { id: "wu1_5", label: "Empty bar OHP × 10", kcal: 8 }],
   2: [{ id: "wu2_1", label: "Leg swings (front/side) 10/side", kcal: 8 }, { id: "wu2_2", label: "Bodyweight squats × 15", kcal: 12 }, { id: "wu2_3", label: "Hip circles × 10/side", kcal: 5 }, { id: "wu2_4", label: "Glute bridges × 15", kcal: 10 }, { id: "wu2_5", label: "Ankle circles × 10/side", kcal: 3 }],
@@ -342,29 +320,15 @@ const WORKOUT_PLAN_NB = {
   6: { name: "Full Body Pump (Optional)", exercises: ["Push-ups 3×10-15", "Lateral Raise 4×12-20", "Cable Row 3×12-15", "Bodyweight Squats 3×15", "Incline Curls 3×10-15", "10 min easy incline walk"] },
   0: { name: "Social 5K + Long Mobility", exercises: ["5 min walk warm-up", "5K run (conversational pace)", "5 min walk cool-down", "Hamstring stretch 60s/side", "Hip flexor stretch 60s/side", "Calf stretch 45s/side", "Thoracic spine mobility 5 min"] }
 };
-// NB plans reuse male warmup/cooldown since they're balanced already
-const WARMUP_PLAN_NB = WARMUP_PLAN;
-const COOLDOWN_PLAN_NB = COOLDOWN_PLAN;
-
-// Helpers to pick the right plan based on gender
+// The workout, warm-up and cool-down weeks for the user's gender. The non-binary
+// workouts are balanced already, so they share the default warm-up and cool-down.
+const isFemale = () => userProfile?.gender === 'female';
 function getWorkoutPlan() {
-  const g = (userProfile || {}).gender;
-  if (g === 'female') return WORKOUT_PLAN_F;
-  if (g === 'nonbinary') return WORKOUT_PLAN_NB;
-  return WORKOUT_PLAN;
+  if (userProfile?.gender === 'nonbinary') return WORKOUT_PLAN_NB;
+  return isFemale() ? WORKOUT_PLAN_F : WORKOUT_PLAN;
 }
-function getWarmupPlan() {
-  const g = (userProfile || {}).gender;
-  if (g === 'female') return WARMUP_PLAN_F;
-  if (g === 'nonbinary') return WARMUP_PLAN_NB;
-  return WARMUP_PLAN;
-}
-function getCooldownPlan() {
-  const g = (userProfile || {}).gender;
-  if (g === 'female') return COOLDOWN_PLAN_F;
-  if (g === 'nonbinary') return COOLDOWN_PLAN_NB;
-  return COOLDOWN_PLAN;
-}
+function getWarmupPlan() { return isFemale() ? WARMUP_PLAN_F : WARMUP_PLAN; }
+function getCooldownPlan() { return isFemale() ? COOLDOWN_PLAN_F : COOLDOWN_PLAN; }
 
 const EXERCISE_KCAL = {
   "Incline DB Press 4×6-10": 60, "Flat Press 3×8-12": 50, "Seated OHP 3×6-10": 45, "Cable/Pec-Deck Fly 2-3×12-15": 25, "Lateral Raise (cable) 4×12-20": 30, "Triceps Rope Pressdown 3×10-15": 20, "Push-ups 2×failure (optional)": 15,
@@ -377,7 +341,7 @@ const EXERCISE_KCAL = {
   // Female plan exercises
   "Hip Thrust 4×8-12": 55, "Bulgarian Split Squat 3×10-12/side": 50, "Cable Kickbacks 3×12-15/side": 25, "Incline DB Press 3×8-12": 45, "Seated Cable Row 3×10-12": 40, "Shoulder Press 3×8-12": 40, "Lat Pulldown 3×10-12": 40, "Lateral Raise 3×12-15": 25, "Tricep Rope Pressdown 2×12-15": 15, "Bicep Curls 2×10-15": 15, "Pigeon pose 60s/side": 5, "Cat-cow × 10": 5, "Back Squat/Goblet Squat 4×6-10": 75, "Walking Lunges 3×12/side": 45, "Leg Extension 3×12-15": 25, "Hip Abduction 3×15-20": 20, "Seated Calf Raise 3×12-15": 20, "Push-ups 3×8-15": 20, "Single-Arm DB Row 3×10-12/side": 40, "Arnold Press 3×10-12": 40, "Cable Woodchop 3×10/side": 25, "Plank Hold 3×30-45s": 15, "Dead Bug 3×10/side": 12, "Banded Hip Thrust 3×15-20": 35, "Sumo Deadlift 3×10-12": 50, "Step-ups 3×12/side": 35, "Cable Pull-through 3×12-15": 25, "20 min moderate cardio (elliptical/cycling)": 160, "Full body foam roll 5 min": 10,
   // NB plan exercises
-  "Shoulder Press 3×8-12": 40, "Cable Fly 2×12-15": 20, "Back Squat/Goblet Squat 4×6-10": 75, "Walking Lunges 3×12/side": 45, "Hip Thrust 3×10-12": 45, "Ab Wheel/Cable Crunch 3×10-15": 25, "Cable Row 3×12-15": 25, "Bodyweight Squats 3×15": 15, "Push-ups 3×10-15": 20, "Trap Bar Deadlift 3×4-8": 70, "Bulgarian Split Squat 3×10-12/side": 50, "Hip Thrust 3×10-12": 45, "Leg Extension 2×12-15": 25, "Farmer's Carries 3×30-45s": 20, "Pigeon pose 60s/side": 5, "Full body foam roll 3 min": 6, "Shoulder wall slides 10 reps": 3, "Standing Calf Raises 3×12-15": 20,
+  "Cable Fly 2×12-15": 20, "Hip Thrust 3×10-12": 45, "Ab Wheel/Cable Crunch 3×10-15": 25, "Cable Row 3×12-15": 25, "Bodyweight Squats 3×15": 15, "Push-ups 3×10-15": 20, "Trap Bar Deadlift 3×4-8": 70, "Farmer's Carries 3×30-45s": 20, "Full body foam roll 3 min": 6, "Standing Calf Raises 3×12-15": 20,
   // Labels used in plans that were previously missing from this map
   "Face Pulls 3×12-20": 25, "Lateral Raise 4×12-20": 30, "Lateral Raise 3×12-20": 25, "Tricep Rope Pressdown 3×10-15": 20, "Leg Curl 3×10-15": 30, "Hammer Curls 2×10-15": 15, "Romanian Deadlift 3×8-12": 55,
   // Dedicated core day
@@ -622,33 +586,35 @@ const MICROS = [
 /* ═══════════════════════════════════════════════════
    HELPERS
    ═══════════════════════════════════════════════════ */
-// Lucide icon helper: returns an inline <i> element string for the given icon name
-function lucide_icon(name, size = 16, extra = '') {
-  return `<i data-lucide="${name}" style="width:${size}px;height:${size}px;display:inline-flex" ${extra}></i>`;
+// A Lucide icon as HTML; refreshIcons() then draws it.
+function licon(name, size = 16) {
+  return `<i data-lucide="${name}" style="width:${size}px;height:${size}px;display:inline-flex"></i>`;
 }
-// Short alias
-window.licon = lucide_icon;
-// Re-create Lucide icons after DOM updates
 function refreshIcons() {
-  if (typeof lucide !== 'undefined' && lucide.createIcons) {
-    setTimeout(() => lucide.createIcons(), 10);
-  }
+  setTimeout(() => window.lucide?.createIcons(), 10);
 }
 
-function localDateStr(date = new Date()) {
-  const d = new Date(date.getTime() - (date.getTimezoneOffset() * 60000));
-  return d.toISOString().split("T")[0];
-}
-function todayStr() { return localDateStr(); }
-function dow(d) { return new Date(d + "T12:00:00").getDay(); }
-function fmtDate(d) { return new Date(d + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric" }); }
-// Regex escape (no DOM node per call); also escapes quotes so values are safe inside HTML attributes
-const _escRe = /[&<>"']/g, _escMap = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-function esc(s) { return s == null ? "" : String(s).replace(_escRe, c => _escMap[c]); }
+// Days are 'YYYY-MM-DD' keys in local time; noon keeps date maths clear of DST.
+const atNoon = key => new Date(key + "T12:00:00");
+function todayStr() { return localYmd(); }
+function addDays(key, n) { const d = atNoon(key); d.setDate(d.getDate() + n); return localYmd(d); }
+function dow(key) { return atNoon(key).getDay(); }
+function fmtDate(key) { return atNoon(key).toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric" }); }
+function fmtTime(ts) { return new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }); }
+const weeksBetween = (from, to) => Math.floor((atNoon(to) - atNoon(from)) / 604800000);
+
 function num0(x) { const n = +x; return (isFinite(n) && n >= 0) ? n : 0; }
-function genId(p = "id") { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`; }
+function round1(n) { return Math.round(n * 10) / 10; }
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
-function calcBMI(kg) { return kg > 0 ? kg / ((HEIGHT_CM / 100) ** 2) : 0; }
+function genId(p = "id") { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`; }
+function calcBMI(kg) { return kg > 0 ? kg / (((userProfile?.height || DEFAULT_HEIGHT_CM) / 100) ** 2) : 0; }
+
+// The model's reply without the Markdown it was asked not to use.
+function plainText(text) {
+  return String(text || '').trim()
+    .replace(/\*\*(.*?)\*\*/gs, '$1').replace(/\*(.*?)\*/gs, '$1').replace(/_(.*?)_/gs, '$1')
+    .replace(/^#{1,6}\s+/gm, '').replace(/^[-*]\s+/gm, '');
+}
 
 function emptyDay() {
   return {
@@ -674,7 +640,7 @@ function lwwToggle(m, k) { return lwwSet(m, k, !lwwGet(m, k)); }
 function rampFactorFor(dateKey) {
   const r = (userProfile || {}).calRamp;
   if (!r || !r.start) return 1;
-  const el = Math.floor((new Date(dateKey + "T12:00:00") - new Date(r.start + "T12:00:00")) / 86400000);
+  const el = Math.floor((atNoon(dateKey) - atNoon(r.start)) / 86400000);
   const total = r.days || 14, startPct = r.startPct || 1.18;
   if (el < 0 || el >= total) return 1;
   const steps = Math.max(1, Math.ceil(total / 7));
@@ -765,47 +731,37 @@ function getPaceState() {
 const HT_WK_KEY = 'HT_WK';
 let _wkCache = null; // { uid, weekStart, builtAt, days: { 'YYYY-MM-DD': cal } }
 
-function weekStartOf(dateKey) {
-  const d = new Date(dateKey + "T12:00:00");
-  d.setDate(d.getDate() + (d.getDay() === 0 ? -6 : 1 - d.getDay()));
-  return localDateStr(d);
-}
+function weekStartOf(dateKey) { return addDays(dateKey, -((dow(dateKey) + 6) % 7)); }
 function weekDatesOf(dateKey) {
-  const s = new Date(weekStartOf(dateKey) + "T12:00:00");
-  return Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(s.getDate() + i); return localDateStr(d); });
+  const monday = weekStartOf(dateKey);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
-function _wkLoad() {
-  if (_wkCache) return _wkCache;
-  try { _wkCache = JSON.parse(localStorage.getItem(HT_WK_KEY) || 'null'); } catch (_) { _wkCache = null; }
-  return _wkCache;
+// The cached week, if it is this user's and starts on weekStart.
+function _wkFor(weekStart) {
+  _wkCache = _wkCache || readStored(HT_WK_KEY);
+  const mine = _wkCache && _wkCache.weekStart === weekStart && _wkCache.uid === (currentUser?.uid ?? null);
+  return mine ? _wkCache : null;
 }
-function _wkSave() { try { localStorage.setItem(HT_WK_KEY, JSON.stringify(_wkCache)); } catch (_) { } }
+function _wkSave() { writeStored(HT_WK_KEY, _wkCache); }
 
 // Sync, no network — called from saveDay/loadDay so the cache tracks edits.
 function _wkPut(dateKey, cal) {
-  try {
-    const ws = weekStartOf(dateKey), uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.uid : null;
-    const c = _wkLoad();
-    if (!c || c.weekStart !== ws || c.uid !== uid) _wkCache = { uid, weekStart: ws, builtAt: 0, days: {} };
-    _wkCache.days[dateKey] = cal;
-    _wkSave();
-  } catch (_) { }
+  const weekStart = weekStartOf(dateKey);
+  if (!_wkFor(weekStart)) _wkCache = { uid: currentUser?.uid ?? null, weekStart, builtAt: 0, days: {} };
+  _wkCache.days[dateKey] = cal;
+  _wkSave();
 }
 
 function getWeekBudget(dateKey) {
   const dk = dateKey || selectedDate || todayStr(), today = todayStr();
-  const dates = weekDatesOf(dk), c = _wkLoad();
-  const uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.uid : null;
-  const have = !!(c && c.weekStart === weekStartOf(dk) && c.uid === uid);
-  const liveCal = (typeof dayData !== 'undefined' && dayData) ? computeTotals(dayData).cal : 0;
+  const week = _wkFor(weekStartOf(dk));
 
-  const cells = dates.map(d => {
-    const target = getCalTargetFor(d);
+  const cells = weekDatesOf(dk).map(d => {
     let cal = null;
-    if (d === selectedDate) cal = liveCal;
-    else if (have && typeof c.days[d] === 'number') cal = c.days[d];
-    return { date: d, target, cal, isToday: d === today, isFuture: d > today };
+    if (d === selectedDate) cal = dayData ? computeTotals(dayData).cal : 0;
+    else if (typeof week?.days[d] === 'number') cal = week.days[d];
+    return { date: d, target: getCalTargetFor(d), cal, isToday: d === today, isFuture: d > today };
   });
 
   let bank = 0, completed = 0, consumed = 0;
@@ -817,7 +773,7 @@ function getWeekBudget(dateKey) {
   const adj = clamp(Math.round(bank / daysLeft), -200, 200);
   const todayTarget = getCalTargetFor(today);
   return {
-    ok: have || completed > 0, partial: !have,
+    ok: !!week || completed > 0, partial: !week,
     cells, weekTarget: cells.reduce((s, x) => s + x.target, 0),
     consumed, bank: Math.round(bank), completed, daysLeft,
     adj, todayTarget, adjustedToday: todayTarget + adj,
@@ -825,19 +781,19 @@ function getWeekBudget(dateKey) {
   };
 }
 
-async function refreshWeekCache(force) {
-  if (typeof currentUser === 'undefined' || !currentUser || typeof db === 'undefined') return;
-  const ws = weekStartOf(todayStr()), c = _wkLoad();
-  if (!force && c && c.weekStart === ws && c.uid === currentUser.uid && Date.now() - (c.builtAt || 0) < 600000) return;
+async function refreshWeekCache() {
+  if (!currentUser) return;
+  const dates = weekDatesOf(todayStr()), { uid } = currentUser;
+  if (Date.now() - (_wkFor(dates[0])?.builtAt || 0) < 600000) return;
   try {
-    const dates = weekDatesOf(todayStr()), days = {};
-    const snap = await db.collection("users").doc(currentUser.uid).collection("days")
-      .where(firebase.firestore.FieldPath.documentId(), ">=", dates[0])
-      .where(firebase.firestore.FieldPath.documentId(), "<=", dates[6]).get();
-    snap.docs.forEach(doc => { days[doc.id] = computeTotals({ ...emptyDay(), ...doc.data() }).cal; });
-    _wkCache = { uid: currentUser.uid, weekStart: ws, builtAt: Date.now(), days };
+    const days = await loadDays(dates[0], dates[6]);
+    if (currentUser?.uid !== uid) return;
+    _wkCache = {
+      uid, weekStart: dates[0], builtAt: Date.now(),
+      days: Object.fromEntries(Object.entries(days).map(([key, day]) => [key, computeTotals(day).cal]))
+    };
     _wkSave();
-    if (typeof currentTab !== 'undefined' && currentTab === 'fuel') render();
+    if (dayData && currentTab === 'fuel') render();
   } catch (e) { console.warn('week cache refresh failed (non-fatal)', e); }
 }
 
@@ -887,8 +843,6 @@ function estimateWalkCal(steps, kg) {
   const dist = (steps * 0.762) / 1000; const mins = (dist / 5) * 60; return (3.3 * 3.5 * kg / 200) * mins;
 }
 
-function touch() { dayData.rev = (dayData.rev || 0) + 1; dayData.updatedAt = new Date().toISOString(); }
-
 /* ═══════════════════════════════════════════════════
    SVG Ring
    ═══════════════════════════════════════════════════ */
@@ -911,12 +865,15 @@ function svgRing(pct, size = 100, stroke = 7, color = "var(--accent)", markPct =
 /* ═══════════════════════════════════════════════════
    ONBOARDING WIZARD
    ═══════════════════════════════════════════════════ */
-let obStep = 1;
-let obData = { height: '', weight: '', gender: '', goalText: '', weightGoal: 'lose', weightGoalRate: 0.5, gainRate: 0.3, recomposeMusclePct: 30, exerciseGoal: 5, tracks: { trackNutrition: true, trackExercise: true, trackWellness: true, trackSkincare: true, trackHaircare: true, trackTrends: true }, aestheticTargets: {} };
+let obStep = 1, obData = null;
 
 function startOnboarding() {
   obStep = 1;
-  obData = { height: '', weight: '', gender: '', goalText: '', weightGoal: 'lose', weightGoalRate: 0.5, gainRate: 0.3, recomposeMusclePct: 30, exerciseGoal: 5, tracks: { trackNutrition: true, trackExercise: true, trackWellness: true, trackSkincare: true, trackHaircare: true, trackTrends: true }, aestheticTargets: {} };
+  obData = {
+    height: '', weight: '', gender: '', goalText: '', weightGoal: 'lose', weightGoalRate: 0.5, gainRate: 0.3,
+    recomposeMusclePct: 30, exerciseGoal: 5, aestheticTargets: {},
+    tracks: { trackNutrition: true, trackExercise: true, trackWellness: true, trackSkincare: true, trackHaircare: true, trackTrends: true }
+  };
   document.getElementById('onboardScreen').style.display = 'flex';
   renderOnboardStep();
 }
@@ -932,18 +889,18 @@ function renderOnboardStep() {
       <div class="onboard-subtitle">Let's set up your profile. Don't worry about being exact — you can always update these later.</div>
       <div class="onboard-section">
         <div class="onboard-section-title">Height (cm)</div>
-        <input type="number" id="obHeight" class="form-field" value="${obData.height}" placeholder="e.g. 170" style="width:100%;box-sizing:border-box;height:2.4rem;font-family:var(--font);font-size:.82rem;padding:.45rem .6rem;border-radius:6px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none">
+        <input type="number" id="obHeight" class="text-input" value="${obData.height}" placeholder="e.g. 170">
       </div>
       <div class="onboard-section">
         <div class="onboard-section-title">Weight (kg)</div>
-        <input type="number" id="obWeight" class="form-field" value="${obData.weight}" placeholder="e.g. 65" style="width:100%;box-sizing:border-box;height:2.4rem;font-family:var(--font);font-size:.82rem;padding:.45rem .6rem;border-radius:6px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none">
+        <input type="number" id="obWeight" class="text-input" value="${obData.weight}" placeholder="e.g. 65">
       </div>
       <div class="onboard-section">
         <div class="onboard-section-title">Gender</div>
         <div class="ob-gender-wrap">
-          <button class="ob-gender-btn ${obData.gender === 'male' ? 'selected' : ''}" onclick="obSelectGender('male')">Male</button>
-          <button class="ob-gender-btn ${obData.gender === 'female' ? 'selected' : ''}" onclick="obSelectGender('female')">Female</button>
-          <button class="ob-gender-btn ${obData.gender === 'nonbinary' ? 'selected' : ''}" onclick="obSelectGender('nonbinary')">Non-binary / Queer</button>
+          <button class="ob-gender-btn ${obData.gender === 'male' ? 'selected' : ''}" onclick="obSelectGender(this, 'male')">Male</button>
+          <button class="ob-gender-btn ${obData.gender === 'female' ? 'selected' : ''}" onclick="obSelectGender(this, 'female')">Female</button>
+          <button class="ob-gender-btn ${obData.gender === 'nonbinary' ? 'selected' : ''}" onclick="obSelectGender(this, 'nonbinary')">Non-binary / Queer</button>
         </div>
       </div>
       <div class="ob-nav">
@@ -953,9 +910,10 @@ function renderOnboardStep() {
   } else if (obStep === 2) {
     const showGoalResult = obData._goalSet;
     const wg = obData.weightGoal;
-    const rateField = wg === 'lose' ? `<div style="margin-top:.3rem;display:flex;align-items:center;gap:.3rem"><input type="number" id="obWeightRate" value="${obData.weightGoalRate}" step="0.1" style="width:70px;height:2rem;font-family:var(--font);font-size:.8rem;padding:.3rem .5rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none" onchange="obData.weightGoalRate=parseFloat(this.value)||0.5"><span style="font-size:.68rem;color:var(--muted)">kg / week</span></div>` :
-      wg === 'gain' ? `<div style="margin-top:.3rem;display:flex;align-items:center;gap:.3rem"><input type="number" id="obGainRate" value="${obData.gainRate}" step="0.1" style="width:70px;height:2rem;font-family:var(--font);font-size:.8rem;padding:.3rem .5rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none" onchange="obData.gainRate=parseFloat(this.value)||0.3"><span style="font-size:.68rem;color:var(--muted)">kg / week</span></div>` :
-        wg === 'recompose' ? `<div style="margin-top:.3rem;display:flex;align-items:center;gap:.3rem"><input type="number" id="obMusclePct" value="${obData.recomposeMusclePct}" step="1" style="width:70px;height:2rem;font-family:var(--font);font-size:.8rem;padding:.3rem .5rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none" onchange="obData.recomposeMusclePct=parseFloat(this.value)||30"><span style="font-size:.68rem;color:var(--muted)">% muscle mass target</span></div>` : '';
+    const amount = (id, value, step, unit) => `<div style="margin-top:.3rem;display:flex;align-items:center;gap:.3rem">
+            <input type="number" id="${id}" class="text-input" value="${value}" step="${step}" style="width:70px;height:2rem"><span style="font-size:.68rem;color:var(--muted)">${unit}</span></div>`;
+    // The chosen goal has its rate field right below it.
+    const goal = (value, label, rate = '') => radioOption('obWG', value, label, wg, { onchange: `obSetWeightGoal('${value}')` }) + (wg === value ? rate : '');
 
     el.innerHTML = `<div class="onboard-card">
       <div class="onboard-step-dots">${dots}</div>
@@ -963,7 +921,7 @@ function renderOnboardStep() {
       <div class="onboard-subtitle">Tell us what you'd like to achieve, and we'll set up personalised goals for you.</div>
       <div class="onboard-section">
         <div class="onboard-section-title">What are you looking to achieve?</div>
-        <textarea class="ob-textarea" id="obGoalText" placeholder="e.g. I want to lose some belly fat and build lean muscle, while staying active 4-5 days a week">${obData.goalText || ''}</textarea>
+        <textarea class="ob-textarea" id="obGoalText" placeholder="e.g. I want to lose some belly fat and build lean muscle, while staying active 4-5 days a week">${esc(obData.goalText)}</textarea>
         <button class="ob-ai-btn" id="obAiBtn" onclick="obAskAI()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.27A7 7 0 0 1 8 18H7a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a5 5 0 0 1 5-5V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>
           Set goals with AI
@@ -973,21 +931,10 @@ function renderOnboardStep() {
       <div class="ob-goal-result ${showGoalResult ? 'visible' : ''}" id="obGoalResult">
         <div class="onboard-section">
           <div class="onboard-section-title">Weight Goal</div>
-          <label class="profile-option ${wg === 'lose' ? 'selected' : ''}" onclick="obSetWeightGoal('lose')">
-            <input type="radio" name="obWG" value="lose" ${wg === 'lose' ? 'checked' : ''}> Lose weight
-          </label>
-          ${wg === 'lose' ? rateField : ''}
-          <label class="profile-option ${wg === 'gain' ? 'selected' : ''}" onclick="obSetWeightGoal('gain')">
-            <input type="radio" name="obWG" value="gain" ${wg === 'gain' ? 'checked' : ''}> Gain weight
-          </label>
-          ${wg === 'gain' ? rateField : ''}
-          <label class="profile-option ${wg === 'maintain' ? 'selected' : ''}" onclick="obSetWeightGoal('maintain')">
-            <input type="radio" name="obWG" value="maintain" ${wg === 'maintain' ? 'checked' : ''}> Maintain
-          </label>
-          <label class="profile-option ${wg === 'recompose' ? 'selected' : ''}" onclick="obSetWeightGoal('recompose')">
-            <input type="radio" name="obWG" value="recompose" ${wg === 'recompose' ? 'checked' : ''}> Recompose
-          </label>
-          ${wg === 'recompose' ? rateField : ''}
+          ${goal('lose', 'Lose weight', amount('obWeightRate', obData.weightGoalRate, 0.1, 'kg / week'))}
+          ${goal('gain', 'Gain weight', amount('obGainRate', obData.gainRate, 0.1, 'kg / week'))}
+          ${goal('maintain', 'Maintain')}
+          ${goal('recompose', 'Recompose', amount('obMusclePct', obData.recomposeMusclePct, 1, '% muscle mass target'))}
         </div>
         <div class="onboard-section">
           <div class="onboard-section-title">Exercise Goal</div>
@@ -1004,19 +951,19 @@ function renderOnboardStep() {
     </div>`;
   } else if (obStep === 3) {
     const t = obData.tracks;
-    const chipHtml = (key, icon, label) => `<label class="profile-chip ${t[key] ? 'active' : ''}" onclick="this.classList.toggle('active');obData.tracks.${key}=this.classList.contains('active');if('${key}'==='trackTrends')setTimeout(renderOnboardStep,10)"><input type="checkbox" ${t[key] ? 'checked' : ''} style="display:none"> ${licon(icon)} ${label}</label>`;
+    const chipHtml = (key, icon, label) => `<label class="profile-chip"><input type="checkbox" ${t[key] ? 'checked' : ''} style="display:none" onchange="obSetTrack('${key}', this.checked)"> ${licon(icon)} ${label}</label>`;
 
     // Aesthetic targets sub-section (only if Trends is checked)
     let aesHtml = '';
     if (t.trackTrends) {
       const g = obData.gender;
-      const defs = obGetDefaultAesthetic();
+      const defs = defaultBodyTargets(g);
       const at = obData.aestheticTargets;
       if (g === 'male' || g === 'nonbinary') {
         aesHtml += `<div class="onboard-section" style="margin-top:.6rem">
           <div class="onboard-section-title">Target Shoulder-to-Waist Ratio</div>
           <div style="display:flex;align-items:center;gap:.4rem">
-            <input type="number" id="obAesSW" value="${at.swRatio || defs.swRatio}" step="0.05" style="width:80px;height:2rem;font-family:var(--font);font-size:.82rem;padding:.3rem .5rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none">
+            <input type="number" id="obAesSW" class="text-input" value="${at.swRatio || defs.swRatio}" step="0.05" style="width:80px;height:2rem">
             <span style="font-size:.68rem;color:var(--muted)">(1.4 = good, 1.6 = excellent)</span>
           </div>
         </div>`;
@@ -1025,7 +972,7 @@ function renderOnboardStep() {
         aesHtml += `<div class="onboard-section" style="margin-top:.6rem">
           <div class="onboard-section-title">Target Waist-to-Hip Ratio</div>
           <div style="display:flex;align-items:center;gap:.4rem">
-            <input type="number" id="obAesWH" value="${at.whRatio || defs.whRatio}" step="0.01" style="width:80px;height:2rem;font-family:var(--font);font-size:.82rem;padding:.3rem .5rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);outline:none">
+            <input type="number" id="obAesWH" class="text-input" value="${at.whRatio || defs.whRatio}" step="0.01" style="width:80px;height:2rem">
             <span style="font-size:.68rem;color:var(--muted)">(0.70 = ideal, < 0.80 = healthy)</span>
           </div>
         </div>`;
@@ -1052,43 +999,33 @@ function renderOnboardStep() {
         <button class="btn-primary" onclick="obNext(3)">Finish Setup</button>
       </div>
     </div>`;
-    refreshIcons();
-  } else if (obStep === 4) {
-    // FTUE - show app with overlay
-    el.style.display = 'none';
-    document.getElementById('mainApp').style.display = 'block';
-    document.getElementById('bottomNav').style.display = 'block';
-    document.getElementById('floatCta').style.display = '';
-    document.getElementById('ntfBellBtn').style.display = 'flex';
-    initApp();
-    showFTUE();
   }
-  if (obStep <= 3) refreshIcons();
+  refreshIcons();
 }
 
-function obSelectGender(g) {
-  obData.gender = g;
-  document.querySelectorAll('.ob-gender-btn').forEach(b => b.classList.remove('selected'));
-  event.target.classList.add('selected');
+function obSelectGender(button, gender) {
+  obData.gender = gender;
+  document.querySelectorAll('.ob-gender-btn').forEach(b => b.classList.toggle('selected', b === button));
+}
+
+function obSetTrack(key, on) {
+  obData.tracks[key] = on;
+  if (key !== 'trackTrends') return;
+  obSaveCurrentStep(); // the body targets below come and go with Trends
+  renderOnboardStep();
 }
 
 function obSetWeightGoal(goal) {
-  // Save current rate values before re-render
-  const rateEl = document.getElementById('obWeightRate');
-  const gainEl = document.getElementById('obGainRate');
-  const muscleEl = document.getElementById('obMusclePct');
-  if (rateEl) obData.weightGoalRate = parseFloat(rateEl.value) || 0.5;
-  if (gainEl) obData.gainRate = parseFloat(gainEl.value) || 0.3;
-  if (muscleEl) obData.recomposeMusclePct = parseFloat(muscleEl.value) || 30;
+  obSaveCurrentStep(); // the rates typed so far, before the re-render
   obData.weightGoal = goal;
   renderOnboardStep();
 }
 
-function obGetDefaultAesthetic() {
-  const g = obData.gender;
-  if (g === 'female') return { whRatio: 0.70, weight: 55, bodyFat: 20, waist: 68, skeletalMuscle: 22, visceralFat: 4 };
-  if (g === 'nonbinary') return { swRatio: 1.5, whRatio: 0.75, weight: 60, bodyFat: 16, waist: 72, skeletalMuscle: 25, visceralFat: 4 };
-  return { swRatio: 1.6, weight: 57, bodyFat: 12, waist: 72, skeletalMuscle: 28, visceralFat: 4 }; // male default
+// Reference body measurements, until the user sets their own.
+function defaultBodyTargets(gender) {
+  if (gender === 'female') return { whRatio: 0.70, weight: 55, bodyFat: 20, waist: 68, skeletalMuscle: 22, visceralFat: 4 };
+  if (gender === 'nonbinary') return { swRatio: 1.5, whRatio: 0.75, weight: 60, bodyFat: 16, waist: 72, skeletalMuscle: 25, visceralFat: 4 };
+  return { swRatio: 1.6, weight: 57, bodyFat: 12, waist: 72, skeletalMuscle: 28, visceralFat: 4 };
 }
 
 async function obAskAI() {
@@ -1151,7 +1088,7 @@ function obSaveCurrentStep() {
     if (rateEl) obData.weightGoalRate = parseFloat(rateEl.value) || 0.5;
     if (gainEl) obData.gainRate = parseFloat(gainEl.value) || 0.3;
     if (muscleEl) obData.recomposeMusclePct = parseFloat(muscleEl.value) || 30;
-    obData.exerciseGoal = parseInt(document.getElementById('obExGoal')?.value) || 5;
+    obData.exerciseGoal = num0(document.getElementById('obExGoal').value);
   } else if (obStep === 3) {
     const swEl = document.getElementById('obAesSW');
     const whEl = document.getElementById('obAesWH');
@@ -1160,71 +1097,51 @@ function obSaveCurrentStep() {
   }
 }
 
-async function obNext(fromStep) {
+function obNext(fromStep) {
   obSaveCurrentStep();
   if (fromStep === 1) {
     if (!obData.height || !obData.weight) { toast('Please enter your height and weight', 'warn'); return; }
     if (!obData.gender) { toast('Please select your gender', 'warn'); return; }
-    // Pre-populate aesthetic defaults based on gender
-    obData.aestheticTargets = obGetDefaultAesthetic();
+    obData.aestheticTargets = defaultBodyTargets(obData.gender);
     obStep = 2;
-    renderOnboardStep();
   } else if (fromStep === 2) {
-    if (!obData._goalSet) {
-      // If user didn't use AI, just show the goal options
-      obData._goalSet = true;
-      renderOnboardStep();
-      return;
-    }
-    obStep = 3;
-    renderOnboardStep();
-  } else if (fromStep === 3) {
-    // Save everything to profile and Firestore
-    await obFinish();
+    // Without the AI step, the first Next only reveals the goal options.
+    if (obData._goalSet) obStep = 3;
+    obData._goalSet = true;
+  } else {
+    obFinish();
+    return;
   }
+  renderOnboardStep();
 }
 
 async function obFinish() {
-  const p = getDefaultProfile();
-  p.height = parseFloat(obData.height) || 162;
-  p.weight = parseFloat(obData.weight) || 0;
-  p.gender = obData.gender || 'male';
-  p.weightGoal = obData.weightGoal;
-  p.weightGoalRate = obData.weightGoalRate;
-  p.gainRate = obData.gainRate;
-  p.recomposeMusclePct = obData.recomposeMusclePct;
-  p.exerciseGoal = obData.exerciseGoal;
-  Object.assign(p, obData.tracks);
-  p.aestheticTargets = obData.aestheticTargets;
-  p.customSkincare = [];
-  p.customHaircare = [];
-  p.customSupplements = [];
-  p.onboardingComplete = true;
-
-  try {
-    userProfile = p;
-    await db.collection("users").doc(currentUser.uid).set({ profile: p }, { merge: true });
-    HEIGHT_CM_DYNAMIC = p.height || 162;
-    _htWriteCache(currentUser.uid, selectedDate || todayStr(), null, userProfile);
-
-    // Also save initial weight to today's body data
-    if (p.weight > 0) {
-      const dateKey = todayStr();
-      const dayRef = db.collection("users").doc(currentUser.uid).collection("days").doc(dateKey);
-      const daySnap = await dayRef.get();
-      const existing = daySnap.exists ? daySnap.data() : {};
-      const body = existing.body || {};
-      if (!body.weight) {
-        body.weight = p.weight;
-        await dayRef.set({ body }, { merge: true });
-        localStorage.setItem("HT_LAST_WEIGHT", p.weight);
-      }
-    }
-
-    obStep = 4;
-    renderOnboardStep();
-  } catch (e) {
-    toast('Setup failed: ' + e.message, 'error');
+  userProfile = {
+    ...getDefaultProfile(),
+    height: parseFloat(obData.height) || DEFAULT_HEIGHT_CM,
+    weight: parseFloat(obData.weight) || 0,
+    gender: obData.gender,
+    weightGoal: obData.weightGoal,
+    weightGoalRate: obData.weightGoalRate,
+    gainRate: obData.gainRate,
+    recomposeMusclePct: obData.recomposeMusclePct,
+    exerciseGoal: obData.exerciseGoal,
+    ...obData.tracks,
+    aestheticTargets: obData.aestheticTargets,
+    customSkincare: [],
+    customHaircare: [],
+    customSupplements: [],
+    onboardingComplete: true
+  };
+  saveUser({ profile: userProfile });
+  document.getElementById('onboardScreen').style.display = 'none';
+  showFTUE();
+  await startApp();
+  // The weight they gave is also today's first measurement.
+  if (dayData && userProfile?.weight > 0 && !dayData.body?.weight) {
+    dayData.body = { ...dayData.body, weight: userProfile.weight };
+    localStorage.setItem("HT_LAST_WEIGHT", userProfile.weight);
+    commitDay();
   }
 }
 
@@ -1253,188 +1170,162 @@ function showFTUE() {
 /* ═══════════════════════════════════════════════════
    AUTH
    ═══════════════════════════════════════════════════ */
-/* Detect environments where popups won't work */
-function shouldUseRedirect() {
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
-    || window.navigator.standalone === true;
-  const ua = navigator.userAgent || '';
-  const isInApp = /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger/i.test(ua);
-  return isStandalone || isInApp;
+// What a signed-in user sees around the day, and how each part is displayed.
+const APP_PARTS = { mainApp: 'block', bottomNav: 'block', floatCta: '', ntfBellBtn: 'flex' };
+function showApp(visible) {
+  for (const [id, display] of Object.entries(APP_PARTS)) document.getElementById(id).style.display = visible ? display : 'none';
 }
 
-/* 5-second fallback: if Firebase auth doesn't resolve, show login screen */
-let authResolved = false;
-const authFallbackTimer = setTimeout(() => {
-  if (!authResolved) {
-    console.warn('[Auth] Timeout — showing login screen as fallback');
-    document.getElementById('authLoading').style.display = 'none';
-    document.getElementById('loginScreen').style.display = 'flex';
-  }
-}, 5000);
-
-auth.onAuthStateChanged(async user => {
-  authResolved = true;
-  clearTimeout(authFallbackTimer);
-  document.getElementById("authLoading").style.display = "none";
-  if (user) {
-    currentUser = user;
-    document.getElementById("loginScreen").style.display = "none";
-    document.getElementById("userMenu").style.display = "flex";
-    document.getElementById("userAvatar").src = user.photoURL || "";
-    try {
-      const doc = await db.collection("users").doc(user.uid).get();
-      if (doc.exists) {
-        // Check if onboarding was completed (or user predates onboarding — has profile data)
-        const profile = doc.data().profile;
-        const hasLegacyProfile = profile && (profile.height || profile.weightGoal);
-        if ((profile && profile.onboardingComplete) || hasLegacyProfile) {
-          // Backfill onboardingComplete + gender for legacy users
-          if (hasLegacyProfile && !profile.onboardingComplete) {
-            profile.onboardingComplete = true;
-            if (!profile.gender) profile.gender = 'male';
-            db.collection("users").doc(user.uid).set({ profile }, { merge: true });
-          }
-          document.getElementById("mainApp").style.display = "block";
-          document.getElementById("bottomNav").style.display = "block";
-          document.getElementById("floatCta").style.display = "";
-          document.getElementById("ntfBellBtn").style.display = "flex";
-          initApp();
-        } else {
-          // Truly new user with no profile data — start onboarding
-          startOnboarding();
-        }
-      } else {
-        const statsDoc = await db.collection("metadata").doc("stats").get();
-        const cnt = statsDoc.exists ? (statsDoc.data().userCount || 0) : 0;
-        if (cnt >= MAX_USERS) { document.getElementById("capScreen").style.display = "flex"; return; }
-        await db.runTransaction(async tx => {
-          const s = await tx.get(db.collection("metadata").doc("stats"));
-          const c = s.exists ? (s.data().userCount || 0) : 0;
-          if (c >= MAX_USERS) throw new Error("CAP");
-          tx.set(db.collection("users").doc(user.uid), {
-            displayName: user.displayName || "", email: user.email || "", photoURL: user.photoURL || "",
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-          tx.set(db.collection("metadata").doc("stats"), { userCount: c + 1 }, { merge: true });
-        });
-        // New user — start onboarding wizard
-        startOnboarding();
-      }
-    } catch (err) {
-      if (err.message === "CAP") { document.getElementById("capScreen").style.display = "flex"; return; }
-      toast("Error: " + err.message, "error");
+onSignInChange(async user => {
+  currentUser = user;
+  document.getElementById("userMenu").style.display = user ? "flex" : "none";
+  if (!user) { closeSession(); return; }
+  document.getElementById("userAvatar").src = user.photoURL || "";
+  try {
+    const doc = await userDoc(user.uid).get();
+    if (currentUser !== user) return;
+    if (!doc.exists) {
+      const created = await createUserDoc(user.uid, {
+        displayName: user.displayName || "", email: user.email || "", photoURL: user.photoURL || "",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, MAX_USERS);
+      if (created) startOnboarding();
+      else document.getElementById("capScreen").style.display = "flex";
+      return;
     }
-    return;
+    const { profile, events } = doc.data();
+    // Accounts from before onboarding have a profile without the flag.
+    const known = profile && (profile.onboardingComplete || profile.height || profile.weightGoal);
+    if (!known) { startOnboarding(); return; }
+    userProfile = profile;
+    if (!profile.onboardingComplete) {
+      profile.onboardingComplete = true;
+      profile.gender = profile.gender || 'male';
+      saveUser({ profile });
+    }
+    eventsData = Array.isArray(events) ? events : [];
+    dropPastEvents();
+    startApp();
+  } catch (err) {
+    toast("Error: " + err.message, "error");
   }
-  currentUser = null;
-  _htClearCache();
-  document.getElementById("loginScreen").style.display = "flex";
-  document.getElementById("mainApp").style.display = "none";
-  document.getElementById("bottomNav").style.display = "none";
-  document.getElementById("capScreen").style.display = "none";
-  document.getElementById("onboardScreen").style.display = "none";
-  document.getElementById("userMenu").style.display = "none";
-  document.getElementById("ntfBellBtn").style.display = "none";
 });
 
-function signInWithGoogle() {
-  const provider = new firebase.auth.GoogleAuthProvider();
-  const loginBtn = document.querySelector('.login-btn');
-  if (loginBtn) { loginBtn.disabled = true; loginBtn.style.opacity = '0.6'; }
+// Puts everything of the last user away.
+function closeSession() {
+  clearTimeout(saveTimer);
+  pendingSave = userProfile = selectedDate = dayData = openingDate = null;
+  eventsData = [];
+  showApp(false);
+  ["capScreen", "onboardScreen"].forEach(id => { document.getElementById(id).style.display = "none"; });
+  voiceLogText = '';
+  closeModal();
+  closeProfileModal();
+  closeChatPopup();
+  closeVoiceLogModal();
+}
 
-  if (shouldUseRedirect()) {
-    document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('authLoading').style.display = 'flex';
-    auth.signInWithRedirect(provider);
-    return;
-  }
+function signOut() {
+  flushSave();
+  auth.signOut();
+}
 
-  auth.signInWithPopup(provider).catch(e => {
-    const code = e.code || '';
-
-    // Popup blocked or unsupported → fall back to redirect
-    if (code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment' ||
-      code === 'auth/internal-error') {
-      console.log('[Auth] Popup failed (' + code + '), falling back to redirect');
-      document.getElementById('loginScreen').style.display = 'none';
-      document.getElementById('authLoading').style.display = 'flex';
-      auth.signInWithRedirect(provider);
-      return;
-    }
-
-    // User closed popup — just re-enable button
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/popup-closed-by-browser' ||
-      code === 'auth/cancelled-popup-request') {
-      if (loginBtn) { loginBtn.disabled = false; loginBtn.style.opacity = '1'; }
-      return;
-    }
-
-    if (code === 'auth/network-request-failed') {
-      toast('Network error — check your connection', 'error');
-    } else {
-      toast('Sign-in failed: ' + e.message, 'error');
-    }
-    if (loginBtn) { loginBtn.disabled = false; loginBtn.style.opacity = '1'; }
+function confirmDeleteAccount() {
+  return confirmDeletion(async () => {
+    clearTimeout(saveTimer);
+    pendingSave = null;
+    // Best effort: the account must go even if this one can't be read or deleted.
+    await userDoc(currentUser.uid).collection('meta').doc('gamification').delete().catch(() => { });
+    await deleteUserData(currentUser.uid, ['days']);
   });
 }
-function signOut() { _htClearCache(); auth.signOut(); }
-// Document click listener moved or removed since dropdown is gone
+closeOnBackdrop('deleteModal', closeDeleteModal);
 
-/* ── localStorage instant-render cache ───────────────────────────── */
-const HT_C = 'HT_C_';
-function _htWriteCache(uid, date, day, profile) {
-  try {
-    localStorage.setItem(HT_C + 'uid', uid);
-    localStorage.setItem(HT_C + 'date', date);
-    if (day) localStorage.setItem(HT_C + 'day', JSON.stringify(day));
-    if (profile) localStorage.setItem(HT_C + 'profile', JSON.stringify(profile));
-  } catch (_) { }
-}
-function _htReadCache() {
-  try {
-    const uid = localStorage.getItem(HT_C + 'uid');
-    const date = localStorage.getItem(HT_C + 'date');
-    const day = JSON.parse(localStorage.getItem(HT_C + 'day') || 'null');
-    const prof = JSON.parse(localStorage.getItem(HT_C + 'profile') || 'null');
-    return uid && date ? { uid, date, day, profile: prof } : null;
-  } catch (_) { return null; }
-}
-function _htClearCache() {
-  try { [HT_C + 'uid', HT_C + 'date', HT_C + 'day', HT_C + 'profile'].forEach(k => localStorage.removeItem(k)); } catch (_) { }
-}
+// Earlier versions kept a copy of the last day here that nothing read.
+['uid', 'date', 'day', 'profile'].forEach(k => localStorage.removeItem('HT_C_' + k));
 
 /* ═══════════════════════════════════════════════════
-   FIRESTORE CRUD
+   LOADING AND SAVING
    ═══════════════════════════════════════════════════ */
-function dayRef(dateKey) { return db.collection("users").doc(currentUser.uid).collection("days").doc(dateKey); }
+function dayRef(dateKey) { return userDoc(currentUser.uid).collection("days").doc(dateKey); }
 
-async function loadDay(silent = false) {
+// Every saved day from one date to another, by date.
+async function loadDays(from, to) {
+  const id = firebase.firestore.FieldPath.documentId();
+  const snap = await userDoc(currentUser.uid).collection("days").where(id, ">=", from).where(id, "<=", to).get();
+  return Object.fromEntries(snap.docs.map(doc => [doc.id, { ...emptyDay(), ...doc.data() }]));
+}
+
+// The day being fetched. The screen, selectedDate and dayData stay on the old
+// day until the new one is here, so an edit in between lands on the day it shows.
+let openingDate = null;
+
+async function loadDay(date = selectedDate) {
+  flushSave();
+  openingDate = date;
+  const shown = dayData, rev = shown?.rev;
+  let data = null;
   try {
-    const doc = await dayRef(selectedDate).get();
-    const fresh = doc.exists ? { ...emptyDay(), ...doc.data() } : emptyDay();
-    const changed = silent ? JSON.stringify(fresh) !== JSON.stringify(dayData) : true;
-    dayData = fresh;
-    if (currentUser) _htWriteCache(currentUser.uid, selectedDate, dayData, null);
-    _wkPut(selectedDate, computeTotals(dayData).cal);
-    if (!silent || changed) { recompute(); render(); }
-  } catch (e) { console.error(e); if (!silent) { dayData = emptyDay(); render(); } }
+    const doc = await dayRef(date).get();
+    data = { ...emptyDay(), ...(doc.exists && doc.data()) };
+  } catch (e) { console.error(e); }
+  if (openingDate !== date) return; // moved on to another day, or signed out
+  openingDate = null;
+  // Refreshing the day on screen: keep it if it was edited meanwhile, or if the
+  // fetch failed. An empty day in its place would overwrite the real one.
+  if (date === selectedDate && dayData && (!data || dayData !== shown || dayData.rev !== rev)) return;
+  selectedDate = date;
+  dayData = data || emptyDay();
+  _wkPut(selectedDate, computeTotals(dayData).cal);
+  render();
 }
 
-let saveTimer = null;
+function shiftDate(dir) { return loadDay(addDays(openingDate || selectedDate, dir)); }
+
+let saveTimer = null, pendingSave = null; // { ref, data }
+
+// Stores the day after a short pause, so a burst of taps is one write.
 function saveDay() {
-  touch(); recompute();
-  // Optimistic cache write — immediately available on next app open
-  if (currentUser) _htWriteCache(currentUser.uid, selectedDate, dayData, null);
+  dayData.rev = (dayData.rev || 0) + 1;
+  dayData.updatedAt = new Date().toISOString();
+  recompute();
   _wkPut(selectedDate, computeTotals(dayData).cal);
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try { await dayRef(selectedDate).set(dayData, { merge: true }); }
-    catch (e) { console.error("Save failed", e); }
-  }, 600);
+  if (currentUser) {
+    pendingSave = { ref: dayRef(selectedDate), data: dayData };
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 600);
+  }
   // Gamification hook — no-op when disabled or module not ready
-  try { window.HTGam && window.HTGam.onDaySaved(dayData, selectedDate, htGamContext()); } catch (e) { /* never block save */ }
+  try { window.HTGam?.onDaySaved(dayData, selectedDate, htGamContext()); } catch (e) { /* never block save */ }
 }
+
+// Stores a waiting change now: before another day opens or the app goes away.
+function flushSave() {
+  if (!pendingSave) return;
+  const { ref, data } = pendingSave;
+  pendingSave = null;
+  clearTimeout(saveTimer);
+  ref.set(data, { merge: true }).catch(e => console.error("Save failed", e));
+}
+
+function commitDay(message) {
+  saveDay();
+  render();
+  if (message) toast(message);
+}
+
+// Not awaited anywhere: offline, the promise waits for the network, although the
+// change is already stored on the device.
+function saveUser(fields) {
+  return userDoc(currentUser.uid).set(fields, { merge: true })
+    .catch(err => toast('Save failed: ' + err.message, 'error'));
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave();
+  else _ntfCheck();
+});
+window.addEventListener('pagehide', flushSave);
 
 // Nutrition context for the gamification module (goal XP, auto-challenges).
 function htGamContext() {
@@ -1460,50 +1351,33 @@ function htGamContext() {
 /* ═══════════════════════════════════════════════════
    INIT + NAV
    ═══════════════════════════════════════════════════ */
-async function initApp() {
-  selectedDate = todayStr();
-  await loadProfile();
-  loadDay();
+// Resolves once today is on screen.
+function startApp() {
+  showApp(true);
   refreshWeekCache(); // fire-and-forget: fills the weekly-budget cache
-  ensureEventsLoaded(); // pre-warm in background so modal opens instantly
-  setupPullToRefresh();
-  initNotifications();
+  _ntfUpdateBellBadge();
+  _ntfCheck();
   initGamification();
+  return loadDay(todayStr());
 }
 
 async function initGamification() {
-  if (!window.HTGam || !currentUser) return;
+  if (!window.HTGam) return;
   try {
-    await window.HTGam.init({
-      firebaseDb: db,
-      uid: currentUser.uid,
-      enabled: (userProfile && userProfile.mode === 'gamified'),
-    });
+    await window.HTGam.init({ firebaseDb: db, uid: currentUser.uid, enabled: userProfile.mode === 'gamified' });
     renderGamificationMounts();
   } catch (e) { console.warn('Gamification init failed (non-fatal):', e); }
 }
 
 async function setGameMode(mode) {
-  if (!userProfile) return;
-  const wasMode = userProfile.mode;
-  userProfile.mode = mode === 'gamified' ? 'gamified' : 'vanilla';
-  if (wasMode === userProfile.mode) return; // no change
-  try { await db.collection('users').doc(currentUser.uid).set({ profile: userProfile }, { merge: true }); }
-  catch (e) { console.warn('Mode save failed:', e); }
-  if (window.HTGam) {
-    window.HTGam.setEnabled(userProfile.mode === 'gamified');
-    if (userProfile.mode === 'gamified' && !window.HTGam.isReady()) {
-      await window.HTGam.init({ firebaseDb: db, uid: currentUser.uid, enabled: true });
-    }
-  }
-  toast(userProfile.mode === 'gamified' ? '🎮 Gamified mode on' : 'Vanilla mode on');
-  // If the Profile modal is open, re-render it so the gamification sections appear/disappear.
-  const modalOpen = document.querySelector('#profileModalContainer .modal-overlay');
-  if (modalOpen) {
-    openProfileModal();
-  } else {
-    renderGamificationMounts();
-  }
+  if (!userProfile || userProfile.mode === mode) return;
+  userProfile.mode = mode;
+  saveUser({ profile: { mode } });
+  if (window.HTGam?.isReady()) window.HTGam.setEnabled(mode === 'gamified');
+  else await initGamification();
+  toast(mode === 'gamified' ? '🎮 Gamified mode on' : 'Vanilla mode on');
+  if (isProfileOpen()) openProfileModal(); // its gamification sections come and go
+  else renderGamificationMounts();
 }
 
 function renderGamificationMounts() {
@@ -1522,16 +1396,6 @@ function renderGamificationMounts() {
 }
 
 // ── Profile helpers ──
-async function loadProfile(silent = false) {
-  try {
-    const doc = await db.collection("users").doc(currentUser.uid).get();
-    const fresh = doc.exists && doc.data().profile ? doc.data().profile : getDefaultProfile();
-    userProfile = fresh;
-    HEIGHT_CM_DYNAMIC = userProfile.height || HEIGHT_CM;
-    _htWriteCache(currentUser.uid, selectedDate, null, userProfile);
-  } catch (e) { if (!silent) { console.error("Profile load failed:", e); userProfile = getDefaultProfile(); } }
-}
-
 function getDefaultProfile() {
   return {
     height: 162,
@@ -1558,44 +1422,30 @@ function getDefaultProfile() {
   };
 }
 
-async function saveProfile() {
-  try {
-    const p = collectProfileForm();
-    userProfile = p;
-    await db.collection("users").doc(currentUser.uid).set({ profile: p }, { merge: true });
-    _htWriteCache(currentUser.uid, selectedDate, null, userProfile);
-    HEIGHT_CM_DYNAMIC = p.height || 162;
-    toast("Profile saved", "success");
-    closeProfileModal();
-    render();
-  } catch (e) { toast("Save failed: " + e.message, "error"); }
+function saveProfile() {
+  userProfile = collectProfileForm();
+  saveUser({ profile: userProfile });
+  toast("Profile saved", "success");
+  closeProfileModal();
+  render();
 }
 
-// ── Customisable skincare / haircare / supplement helpers ──
-function getUserSkincare() {
-  const p = userProfile || {};
-  if (Array.isArray(p.customSkincare)) return p.customSkincare;
-  return SKINCARE_TASKS; // legacy fallback
+// Skincare, haircare and supplements: the user's own list, or the built-in one
+// until they change it. Accounts from before lists could be edited have none.
+const BUILT_IN_LISTS = { customSkincare: SKINCARE_TASKS, customHaircare: HAIRCARE_TASKS, customSupplements: SUPPLEMENTS };
+function userList(field) {
+  return Array.isArray(userProfile?.[field]) ? userProfile[field] : BUILT_IN_LISTS[field];
 }
-function getUserHaircare(dayNum) {
-  const p = userProfile || {};
-  if (Array.isArray(p.customHaircare)) {
-    return p.customHaircare.filter(t => !t.days || t.days.length === 0 || t.days.includes(dayNum));
-  }
-  return HAIRCARE_SCHEDULE[dayNum] || []; // legacy fallback
-}
-function getUserSupplements() {
-  const p = userProfile || {};
-  if (Array.isArray(p.customSupplements)) return p.customSupplements;
-  return SUPPLEMENTS; // legacy fallback
-}
+function getUserSkincare() { return userList('customSkincare'); }
+function getUserHaircare(dayNum) { return userList('customHaircare').filter(t => !t.days?.length || t.days.includes(dayNum)); }
+function getUserSupplements() { return userList('customSupplements'); }
 
 // Is a supplement scheduled for this date? Daily by default; `everyDays:N` uses a
 // stable epoch-day cadence (so alternate-day items land on a fixed rhythm), and
 // `monthlyDay:D` fires on that calendar date. Drives the day's supplement checklist.
 function isSupplementDue(s, dateKey) {
   if (!s) return true;
-  const d = new Date((dateKey || todayStr()) + "T12:00:00");
+  const d = atNoon(dateKey || todayStr());
   if (num0(s.monthlyDay) > 0) return d.getDate() === s.monthlyDay;
   if (num0(s.everyDays) > 1) return Math.floor(d.getTime() / 86400000) % s.everyDays === 0;
   return true; // daily
@@ -1604,102 +1454,55 @@ function getSupplementsForDay(dateKey) {
   return getUserSupplements().filter(s => isSupplementDue(s, dateKey || selectedDate));
 }
 
-// Save a profile field and sync
-async function _saveProfileField(field, value) {
-  userProfile[field] = value;
-  await db.collection("users").doc(currentUser.uid).set({ profile: userProfile }, { merge: true });
-  _htWriteCache(currentUser.uid, selectedDate, null, userProfile);
-}
-
 // Ease-in ramp control (profile modal). days=0 turns it off.
-async function startCalRamp(days, startPct) {
+function startCalRamp(days, startPct) {
   if (!userProfile) return;
-  const val = days ? { start: todayStr(), days, startPct: startPct || 1.18 } : null;
-  try { await _saveProfileField('calRamp', val); } catch (e) { console.warn('ramp save failed', e); userProfile.calRamp = val; }
-  toast(val ? `Ease-in ramp on: ${days} days, starting ${getCalTargetFor(todayStr())} kcal today` : 'Ramp off — back to real targets');
+  userProfile.calRamp = days ? { start: todayStr(), days, startPct } : null;
+  saveUser({ profile: { calRamp: userProfile.calRamp } });
+  toast(days ? `Ease-in ramp on: ${days} days, starting ${getCalTargetFor(todayStr())} kcal today` : 'Ramp off — back to real targets');
   openProfileModal(); render();
 }
 
-// ── Skincare CRUD ──
-async function addSkincareTask() {
-  const label = document.getElementById('scNewLabel')?.value?.trim();
+function saveList(field, list, message) {
+  userProfile[field] = list;
+  saveUser({ profile: { [field]: list } });
+  render();
+  if (isProfileOpen()) openProfileModal();
+  if (message) toast(message);
+}
+function removeFromList(field, id) { saveList(field, userList(field).filter(x => x.id !== id)); }
+
+function addSkincareTask() {
+  const label = document.getElementById('scNewLabel').value.trim();
   if (!label) { toast('Enter a step name', 'warn'); return; }
-  const amPm = document.getElementById('scNewAmPm')?.value || 'am';
-  const freq = document.getElementById('scNewFreq')?.value || 'daily';
-  const list = Array.isArray(userProfile.customSkincare) ? [...userProfile.customSkincare] : [];
-  list.push({ id: 'sc_' + Date.now(), label: (amPm === 'am' ? 'AM' : 'PM') + ': ' + label, amPm, freq, req: true });
-  await _saveProfileField('customSkincare', list);
-  render(); toast('Step added');
+  const amPm = document.getElementById('scNewAmPm').value;
+  const freq = document.getElementById('scNewFreq').value;
+  saveList('customSkincare', [...getUserSkincare(), { id: genId('sc'), label: `${amPm.toUpperCase()}: ${label}`, amPm, freq, req: true }], 'Step added');
 }
-async function removeSkincareTask(id) {
-  const list = (userProfile.customSkincare || []).filter(t => t.id !== id);
-  await _saveProfileField('customSkincare', list);
-  render();
-}
-
-// ── Haircare CRUD ──
-async function addHaircareTask() {
-  const label = document.getElementById('hcNewLabel')?.value?.trim();
+function addHaircareTask() {
+  const label = document.getElementById('hcNewLabel').value.trim();
   if (!label) { toast('Enter a step name', 'warn'); return; }
-  const daysStr = document.getElementById('hcNewDays')?.value || '';
-  const days = daysStr ? daysStr.split(',').map(Number).filter(n => n >= 0 && n <= 6) : [];
-  const list = Array.isArray(userProfile.customHaircare) ? [...userProfile.customHaircare] : [];
-  list.push({ id: 'hc_' + Date.now(), label, days });
-  await _saveProfileField('customHaircare', list);
-  render(); toast('Step added');
+  const days = Array.from(document.querySelectorAll('.hcDayCb:checked'), box => +box.value);
+  saveList('customHaircare', [...userList('customHaircare'), { id: genId('hc'), label, days }], 'Step added');
 }
-async function removeHaircareTask(id) {
-  const list = (userProfile.customHaircare || []).filter(t => t.id !== id);
-  await _saveProfileField('customHaircare', list);
-  render();
-}
-
-// ── Supplement CRUD ──
-async function addSupplement() {
-  const name = document.getElementById('suppNewName')?.value?.trim();
+function addSupplement(inputId) {
+  const name = document.getElementById(inputId).value.trim();
   if (!name) { toast('Enter supplement name', 'warn'); return; }
-  const list = Array.isArray(userProfile.customSupplements) ? [...userProfile.customSupplements] : [];
-  list.push({ id: 'supp_' + Date.now(), name, freq: 'daily', icon: 'pill', micros: {} });
-  await _saveProfileField('customSupplements', list);
-  render(); toast('Supplement added');
+  saveList('customSupplements', [...getUserSupplements(), { id: genId('supp'), name, freq: 'daily', icon: 'pill', micros: {} }], 'Supplement added');
 }
-async function removeSupplement(id, fromProfile) {
-  const base = Array.isArray(userProfile.customSupplements) ? userProfile.customSupplements : SUPPLEMENTS;
-  const list = base.filter(s => s.id !== id);
-  await _saveProfileField('customSupplements', list);
-  render();
-  if (fromProfile) openProfileModal();
-}
-async function addSupplementFromProfile() {
-  const input = document.getElementById('profSuppName');
-  const name = input?.value?.trim();
-  if (!name) { toast('Enter supplement name', 'warn'); return; }
-  const list = Array.isArray(userProfile.customSupplements) ? [...userProfile.customSupplements] : [];
-  list.push({ id: 'supp_' + Date.now(), name, freq: 'daily', icon: 'pill', micros: {} });
-  await _saveProfileField('customSupplements', list);
-  render(); toast('Supplement added');
-  openProfileModal();
-}
-
-let HEIGHT_CM_DYNAMIC = HEIGHT_CM;
-// Override calcBMI to use dynamic height
-function calcBMI(kg) { return kg > 0 ? kg / ((HEIGHT_CM_DYNAMIC / 100) ** 2) : 0; }
 
 // ── Pull-to-refresh ──
-function setupPullToRefresh() {
-  let startY = 0, pulling = false;
+(() => {
+  const HIDDEN = 'translateX(-50%) translateY(-100%)';
   const ptr = document.getElementById("ptrIndicator");
-  const mainApp = document.getElementById("mainApp");
+  let startY = null;
 
   document.addEventListener("touchstart", e => {
-    if (window.scrollY === 0 && e.touches.length === 1) {
-      startY = e.touches[0].clientY;
-      pulling = true;
-    }
+    startY = dayData && window.scrollY === 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
   }, { passive: true });
 
   document.addEventListener("touchmove", e => {
-    if (!pulling) return;
+    if (startY === null) return;
     const dy = e.touches[0].clientY - startY;
     if (dy > 10 && dy < 150) {
       ptr.style.transform = `translateX(-50%) translateY(${Math.min(dy - 20, 40)}px)`;
@@ -1707,30 +1510,20 @@ function setupPullToRefresh() {
     }
   }, { passive: true });
 
-  document.addEventListener("touchend", e => {
-    if (!pulling) return;
-    pulling = false;
-    const dy = (e.changedTouches[0]?.clientY || 0) - startY;
-    if (dy > 80) {
+  document.addEventListener("touchend", async e => {
+    if (startY === null) return;
+    const pulled = e.changedTouches[0].clientY - startY > 80;
+    startY = null;
+    if (pulled) {
       ptr.classList.add("refreshing");
-      ptr.style.transform = `translateX(-50%) translateY(30px)`;
-      loadDay();
-      setTimeout(() => {
-        ptr.classList.remove("visible", "refreshing");
-        ptr.style.transform = `translateX(-50%) translateY(-100%)`;
-        toast("Refreshed", "success");
-      }, 600);
-    } else {
-      ptr.classList.remove("visible");
-      ptr.style.transform = `translateX(-50%) translateY(-100%)`;
+      ptr.style.transform = 'translateX(-50%) translateY(30px)';
+      await loadDay();
+      toast("Refreshed", "success");
     }
+    ptr.classList.remove("visible", "refreshing");
+    ptr.style.transform = HIDDEN;
   }, { passive: true });
-}
-
-function shiftDate(dir) {
-  const d = new Date(selectedDate + "T12:00:00"); d.setDate(d.getDate() + dir);
-  selectedDate = localDateStr(d); loadDay();
-}
+})();
 
 // Debug/E2E hook: drive closure state without auth (harmless in production)
 function __htSetState(opts = {}) {
@@ -1762,34 +1555,45 @@ function switchTab(tab) {
 /* ═══════════════════════════════════════════════════
    ACTIONS
    ═══════════════════════════════════════════════════ */
-function addFood(food) {
-  dayData.foods.push({ ...food, id: genId("food"), addedAt: new Date().toISOString(), deletedAt: "" });
-  touch(); saveDay(); render(); toast("✓ " + food.name);
+// Everything logged is soft-deleted, so a delete on one device survives a merge
+// with another. addItem and dropItems only change dayData; commitDay saves it.
+function addItem(list, prefix, item) {
+  const entry = { id: genId(prefix), ...item, ts: Date.now(), deletedAt: "" };
+  dayData[list] = [...(dayData[list] || []), entry];
+  return entry;
+}
+function dropItems(list, matches) {
+  const deletedAt = new Date().toISOString();
+  dayData[list] = (dayData[list] || []).map(x => matches(x) ? { ...x, deletedAt } : x);
+}
+
+function pushFood(food) {
+  const entry = { ...food, id: genId("food"), addedAt: new Date().toISOString(), deletedAt: "" };
+  dayData.foods = [...(dayData.foods || []), entry];
+  return entry;
+}
+function addFood(food, note) {
+  const entry = pushFood(food);
+  commitDay(`✓ ${food.name}${note ? ' · ' + note : ''}`);
+  return entry;
 }
 function removeFood(id) {
   if (!confirm("Remove this food?")) return;
-  dayData.foods = (dayData.foods || []).map(f => f.id === id ? { ...f, deletedAt: new Date().toISOString() } : f);
-  touch(); saveDay(); render(); toast("Removed");
+  dropItems('foods', f => f.id === id);
+  commitDay("Removed");
 }
 function addWater(ml) {
-  dayData.waterLogs = [...(dayData.waterLogs || []), { id: genId("w"), ml: num0(ml), ts: Date.now(), deletedAt: "" }];
-  touch(); saveDay(); render(); toast("+" + ml + "ml water");
+  addItem('waterLogs', 'w', { ml: num0(ml) });
+  commitDay("+" + ml + "ml water");
 }
-function removeWaterLog(id) {
-  dayData.waterLogs = (dayData.waterLogs || []).map(x => x.id === id ? { ...x, deletedAt: new Date().toISOString() } : x);
-  touch(); saveDay(); render();
+function removeLog(list, id) {
+  dropItems(list, x => x.id === id);
+  commitDay();
 }
-async function toggleSupp(id) {
-  dayData.supplementChecks = lwwToggle(dayData.supplementChecks, id);
-
-  // Remove any legacy logged foods for this supplement to avoid double counting
-  dayData.foods = (dayData.foods || []).map(f => f.suppId === id ? { ...f, deletedAt: new Date().toISOString() } : f);
-
-  touch(); saveDay(); render();
-}
-function toggleExercise(label) {
-  dayData.exerciseChecks = lwwToggle(dayData.exerciseChecks, label);
-  touch(); saveDay(); render();
+function toggleSupp(id) {
+  // Older days logged a ticked supplement as a food; drop it or it counts twice.
+  dropItems('foods', f => f.suppId === id);
+  toggleCheck('supplementChecks', id);
 }
 // Toggle a workout slot by index: unchecking clears every variant of the slot;
 // checking marks the currently selected equipment mode's variant
@@ -1803,25 +1607,21 @@ function toggleExerciseSlot(i) {
   } else {
     dayData.exerciseChecks = lwwSet(dayData.exerciseChecks, exVariant(std, getEquipMode()).label, true);
   }
-  touch(); saveDay(); render();
+  commitDay();
 }
 // Offline form-cue popup for a workout slot (ⓘ icon)
 function showExTip(i) {
-  const e = (window._moveEx || [])[i];
-  if (!e) return;
-  const t = exTip(e.display) || exTip(e.std);
+  const std = getWorkoutPlan()[dow(selectedDate)]?.exercises[i];
+  if (!std) return;
+  const shown = exDoneLabel(std) || exVariant(std, getEquipMode()).label;
+  const t = exTip(shown) || exTip(std);
   if (!t) return;
-  const body = t.tip.map(line => {
-    const warn = /^avoid/i.test(line);
-    return `<div style="display:flex;gap:.45rem;font-size:.76rem;line-height:1.5;margin-bottom:.45rem;${warn ? 'color:var(--warn)' : ''}">
-      <span style="flex-shrink:0;margin-top:1px">${warn ? licon('alert-triangle', 13) : licon('check', 13)}</span><span>${esc(line)}</span></div>`;
-  }).join("");
-  const c = document.getElementById("modalContainer");
-  c.innerHTML = `<div class="modal-overlay"><div class="modal">
-    <div class="modal-head"><div class="modal-title">${esc(t.name)}</div><button class="modal-close" onclick="closeModal()">✕</button></div>
-    <div class="modal-body"><div style="font-size:.66rem;color:var(--muted);margin-bottom:.6rem">${esc(e.display)} · form guide (works offline)</div>${body}</div></div></div>`;
-  c.querySelector(".modal-overlay")?.addEventListener("click", ev => { if (ev.target.classList.contains("modal-overlay")) closeModal(); });
-  refreshIcons();
+  openModal(esc(t.name), `<div style="font-size:.66rem;color:var(--muted);margin-bottom:.6rem">${esc(shown)} · form guide (works offline)</div>`
+    + t.tip.map(line => {
+      const warn = /^avoid/i.test(line);
+      return `<div style="display:flex;gap:.45rem;font-size:.76rem;line-height:1.5;margin-bottom:.45rem;${warn ? 'color:var(--warn)' : ''}">
+      <span style="flex-shrink:0;margin-top:1px">${licon(warn ? 'alert-triangle' : 'check', 13)}</span><span>${esc(line)}</span></div>`;
+    }).join(""));
 }
 
 // Weekly budget breakdown — opened from the pace chip. The ring target
@@ -1855,10 +1655,7 @@ function openWeekModal() {
   } else {
     copy = `The week is balanced. Today's aim: <b>${wb.todayTarget}</b>.`;
   }
-  const c = document.getElementById("modalContainer");
-  c.innerHTML = `<div class="modal-overlay"><div class="modal">
-    <div class="modal-head"><div class="modal-title">This Week</div><button class="modal-close" onclick="closeModal()">✕</button></div>
-    <div class="modal-body">
+  openModal('This Week', `
       <div class="prog"><div class="prog-header"><span class="prog-label">Week used</span><span class="prog-val">${wb.consumed} / ${wb.weekTarget}</span></div>
         <div class="prog-track"><div class="prog-fill" style="width:${usedPct}%;background:${over ? "var(--danger)" : "var(--success)"}"></div></div></div>
       <div class="stats-row" style="margin:.6rem 0">
@@ -1867,10 +1664,7 @@ function openWeekModal() {
         <div class="stat-box"><div class="stat-val">${wb.daysLeft}</div><div class="stat-label">days left</div></div>
       </div>
       <div style="display:flex;gap:.3rem;margin-bottom:.7rem">${cellsHtml}</div>
-      <div style="font-size:.72rem;line-height:1.55;color:var(--text)">${copy}</div>
-    </div></div></div>`;
-  c.querySelector(".modal-overlay")?.addEventListener("click", ev => { if (ev.target.classList.contains("modal-overlay")) closeModal(); });
-  refreshIcons();
+      <div style="font-size:.72rem;line-height:1.55;color:var(--text)">${copy}</div>`);
 }
 
 /* ─── "I'm hungry" one-tap + rescue suggestions ─── */
@@ -1901,54 +1695,56 @@ function rescueOptions(remaining, tier) {
     .slice(0, 6);
 }
 
-let _hungerLastId = null;
+let _hungerLastId = null, _hungerTimer = null;
+const lastHunger = () => activeItems(dayData.hungerLogs).find(x => x.id === _hungerLastId);
+
 function logHunger(level) {
   if (selectedDate !== todayStr()) { toast('Only for today'); return; }
-  const e = { id: genId('hg'), level: num0(level) || 2, ts: Date.now(), resolvedWith: '', deletedAt: '' };
-  dayData.hungerLogs = [...(dayData.hungerLogs || []), e];
-  _hungerLastId = e.id;
-  touch(); saveDay();
+  _hungerLastId = addItem('hungerLogs', 'hg', { level: num0(level) || 2, resolvedWith: '' }).id;
+  saveDay();
   openHungerModal();
 }
-function setHungerLevel(lvl) {
-  const l = (dayData.hungerLogs || []).find(x => x.id === _hungerLastId);
-  if (l) { l.level = lvl; touch(); saveDay(); openHungerModal(); }
+function setHungerLevel(level) {
+  const log = lastHunger();
+  if (!log) return;
+  log.level = level;
+  saveDay();
+  openHungerModal();
 }
 function removeHungerLog(id) {
-  dayData.hungerLogs = (dayData.hungerLogs || []).map(x => x.id === id ? { ...x, deletedAt: new Date().toISOString() } : x);
-  if (id === _hungerLastId) _hungerLastId = null;
-  touch(); saveDay(); render();
-  if (document.querySelector('#modalContainer .modal')) openHungerModal();
+  removeLog('hungerLogs', id);
+  openHungerModal();
+}
+// Logs the food and notes on the hunger tap that this is what answered it.
+function eatForHunger(food) {
+  const log = lastHunger();
+  if (log && !log.resolvedWith) log.resolvedWith = food.name;
+  addFood({ ...food, micros: {} });
+  closeModal();
 }
 function addRescueFood(id) {
-  const f = RESCUE_FOODS.find(x => x.id === id); if (!f) return;
-  const { tier, icon, id: _drop, ...food } = f;
-  addFood({ ...food, meal: inferMealFromTime(), micros: {}, fromRescue: true });
-  const l = (dayData.hungerLogs || []).find(x => x.id === _hungerLastId);
-  if (l && !l.resolvedWith) { l.resolvedWith = f.name; saveDay(); }
-  closeModal();
+  const { tier, icon, ...food } = RESCUE_FOODS.find(x => x.id === id);
+  eatForHunger({ ...food, meal: inferMealFromTime(), fromRescue: true });
 }
 function addPlannedNow() {
-  const m = nextPlannedMeal(); if (!m) return;
-  addFood({ ...m, fromPlan: true, micros: {} }); // keeps m.fiber
-  const l = (dayData.hungerLogs || []).find(x => x.id === _hungerLastId);
-  if (l && !l.resolvedWith) { l.resolvedWith = m.name; saveDay(); }
-  closeModal();
+  const meal = nextPlannedMeal();
+  if (meal) eatForHunger({ ...meal, fromPlan: true });
 }
 function startHungerWait() {
   let s = 15 * 60;
-  if (window._hgTimer) clearInterval(window._hgTimer);
+  clearInterval(_hungerTimer);
   const tick = () => {
     const el = document.getElementById('hgWaitSpan');
-    if (!el) { clearInterval(window._hgTimer); window._hgTimer = null; return; }
-    if (s <= 0) {
-      el.textContent = '15 min done — still hungry? Pick from the list above.';
-      clearInterval(window._hgTimer); window._hgTimer = null; return;
+    if (el && s > 0) {
+      el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' — a craving usually fades before this hits zero';
+      s--;
+      return;
     }
-    el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' — a craving usually fades before this hits zero';
-    s--;
+    if (el) el.textContent = '15 min done — still hungry? Pick from the list above.';
+    clearInterval(_hungerTimer);
   };
-  tick(); window._hgTimer = setInterval(tick, 1000);
+  _hungerTimer = setInterval(tick, 1000);
+  tick();
 }
 
 function openHungerModal() {
@@ -1956,8 +1752,7 @@ function openHungerModal() {
   const target = getCalTarget();
   const remaining = target - t.cal;
   const tier = hungerTier(remaining);
-  const last = (dayData.hungerLogs || []).find(x => x.id === _hungerLastId);
-  const lvl = last ? last.level : 2;
+  const lvl = lastHunger()?.level || 2;
   const levelSeg = `<div class="equip-seg" style="margin-bottom:.7rem">${[[1, 'Peckish'], [2, 'Hungry'], [3, 'Ravenous']].map(([v, lbl]) =>
     `<button class="${lvl === v ? 'on' : ''}" onclick="setHungerLevel(${v})">${lbl}</button>`).join('')}</div>`;
   const head = remaining >= 0
@@ -1992,19 +1787,11 @@ function openHungerModal() {
 
   const todayLogs = activeItems(dayData.hungerLogs || []);
   const logHtml = todayLogs.length ? `<div style="margin-top:.7rem;border-top:1px solid var(--border);padding-top:.5rem">
-    ${todayLogs.map(l => `<div class="log-item"><span style="color:var(--muted)">${new Date(l.ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+    ${todayLogs.map(l => `<div class="log-item"><span style="color:var(--muted)">${fmtTime(l.ts)}</span>
       <span>${['', 'Peckish', 'Hungry', 'Ravenous'][l.level] || 'Hungry'}${l.resolvedWith ? ` <span style="color:var(--muted)">→ ${esc(l.resolvedWith)}</span>` : ''}</span>
       <button class="log-del" onclick="removeHungerLog('${l.id}')">✕</button></div>`).join('')}</div>` : '';
 
-  const c = document.getElementById("modalContainer");
-  c.innerHTML = `<div class="modal-overlay"><div class="modal">
-    <div class="modal-head"><div class="modal-title">Hungry right now</div><button class="modal-close" onclick="closeModal()">✕</button></div>
-    <div class="modal-body">
-      <div style="font-size:.76rem;margin-bottom:.6rem">${head}</div>
-      ${levelSeg}${body}${logHtml}
-    </div></div></div>`;
-  c.querySelector(".modal-overlay")?.addEventListener("click", ev => { if (ev.target.classList.contains("modal-overlay")) closeModal(); });
-  refreshIcons();
+  openModal('Hungry right now', `<div style="font-size:.76rem;margin-bottom:.6rem">${head}</div>${levelSeg}${body}${logHtml}`);
 }
 function _rescueRow(f) {
   return `<div class="plan-item" style="display:flex;align-items:center;gap:.6rem;padding:.5rem .7rem" onclick="addRescueFood('${f.id}')">
@@ -2017,15 +1804,12 @@ function _rescueRow(f) {
 
 function toggleCheck(kind, id) {
   dayData[kind] = lwwToggle(dayData[kind], id);
-  touch(); saveDay(); render();
+  commitDay();
 }
 function toggleDelight(id) {
-  dayData.delightChecks = lwwToggle(dayData.delightChecks, id);
-  // If wildcard is unchecked, revert the name to empty (displays as WILDCARD)
-  if (id === 'wildcard' && !lwwGet(dayData.delightChecks, 'wildcard')) {
-    dayData.wildcardName = '';
-  }
-  touch(); saveDay(); render();
+  // Unticking the wildcard also forgets its name
+  if (id === 'wildcard' && lwwGet(dayData.delightChecks, 'wildcard')) dayData.wildcardName = '';
+  toggleCheck('delightChecks', id);
 }
 
 function saveSleep() {
@@ -2035,620 +1819,447 @@ function saveSleep() {
   let h = hrs;
   if (!h) { const [bh, bm] = bt.split(":").map(Number); const [wh, wm] = wu.split(":").map(Number); let m = (wh * 60 + wm) - (bh * 60 + bm); if (m <= 0) m += 1440; h = Math.round(m / 60 * 10) / 10; }
   dayData.sleep = { bedtime: bt, wakeup: wu, hours: h };
-  touch(); saveDay(); render(); toast("Sleep saved");
+  commitDay("Sleep saved");
 }
 
 function saveBody() {
-  const g = id => document.getElementById(id)?.value;
-  const f = id => { const v = parseFloat(g(id)); return isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : null; };
-  dayData.body = { weight: f("bWeight"), bodyFat: f("bBodyFat"), waist: f("bWaist"), shoulders: f("bShoulders"), hips: f("bHips"), skeletalMuscle: f("bSMM"), visceralFat: f("bVisceral") };
+  // Measurements the form doesn't show for this user keep what they had.
+  const read = (key, id) => {
+    const el = document.getElementById(id);
+    if (!el) return dayData.body?.[key] ?? null;
+    return parseFloat(el.value) > 0 ? round1(parseFloat(el.value)) : null;
+  };
+  dayData.body = {
+    weight: read('weight', "bWeight"), bodyFat: read('bodyFat', "bBodyFat"), waist: read('waist', "bWaist"),
+    shoulders: read('shoulders', "bShoulders"), hips: read('hips', "bHips"),
+    skeletalMuscle: read('skeletalMuscle', "bSMM"), visceralFat: read('visceralFat', "bVisceral")
+  };
   if (dayData.body.weight) localStorage.setItem("HT_LAST_WEIGHT", dayData.body.weight);
-  touch(); saveDay(); render(); toast("Body metrics saved");
+  commitDay("Body metrics saved");
 }
 
 function addStepEntry() {
-  const v = Math.round(num0(document.getElementById("stepsInput")?.value));
-  if (v <= 0) { toast("Enter steps"); return; }
-  dayData.stepLogs = [...(dayData.stepLogs || []), { id: genId("step"), steps: v, ts: Date.now(), deletedAt: "" }];
-  document.getElementById("stepsInput").value = "";
-  touch(); saveDay(); render(); toast("Steps added");
+  const steps = Math.round(num0(document.getElementById("stepsInput").value));
+  if (steps <= 0) { toast("Enter steps"); return; }
+  addItem('stepLogs', 'step', { steps });
+  commitDay("Steps added");
 }
 
+// Activity outside a workout counts as NEAT, not exercise.
+const isNeatActivity = text => /walk|step|clean|chore|vacuum|garden|sweep|mop/i.test(text);
 async function addCustomExercise() {
-  const t = document.getElementById("cxText")?.value?.trim();
-  let k = Math.round(num0(document.getElementById("cxKcal")?.value));
-  if (!t) { toast("Enter exercise"); return; }
+  const text = document.getElementById("cxText").value.trim();
+  let kcal = Math.round(num0(document.getElementById("cxKcal").value));
+  if (!text) { toast("Enter exercise"); return; }
 
-  if (!k) {
+  let note = "Exercise added";
+  if (!kcal) {
+    toast("Estimating kcal...");
     try {
-      toast("Estimating kcal...");
-      const sys = `You estimate calories burned for exercises. The user weighs ${dayData.body?.weight || 70}kg. Provide a realistic, conservative estimate without exaggerating (e.g. walking is only ~3-4 kcal/min). Reply ONLY with a JSON object containing a single key "kcal". Example: {"kcal": 150}`;
-      const prompt = `Exercise: ${t}`;
-      const est = await fetchLLM(prompt, sys, 'groq', 'llama-3.3-70b-versatile');
-      k = est.kcal || 0;
-      toast("Estimated " + k + " kcal", "success");
+      const est = await fetchLLM(`Exercise: ${text}`, `You estimate calories burned for exercises. The user weighs ${dayData.body?.weight || 70}kg. Provide a realistic, conservative estimate without exaggerating (e.g. walking is only ~3-4 kcal/min). Reply ONLY with a JSON object containing a single key "kcal". Example: {"kcal": 150}`);
+      kcal = Math.round(num0(est.kcal));
+      note = `Added, about ${kcal} kcal`;
     } catch (e) {
       console.error("Exercise estimation failed", e);
-      toast("Estimation failed", "error");
-      k = 0;
+      note = "Added without kcal: the estimate failed";
     }
   }
-
-  const isNeat = /walk|step|clean|chore|vacuum|garden|sweep|mop/i.test(t);
-  dayData.customExercises = [...(dayData.customExercises || []), { id: genId("cx"), text: t, kcal: k || 0, isNeat, ts: Date.now(), deletedAt: "" }];
-  document.getElementById("cxText").value = ""; document.getElementById("cxKcal").value = "";
-  touch(); saveDay(); render(); toast("Exercise added");
-}
-function removeCustomExercise(id) {
-  dayData.customExercises = (dayData.customExercises || []).map(x => x.id === id ? { ...x, deletedAt: new Date().toISOString() } : x);
-  touch(); saveDay(); render();
-}
-function removeStepLog(id) {
-  dayData.stepLogs = (dayData.stepLogs || []).map(x => x.id === id ? { ...x, deletedAt: new Date().toISOString() } : x);
-  touch(); saveDay(); render();
+  addItem('customExercises', 'cx', { text, kcal, isNeat: isNeatActivity(text) });
+  commitDay(note);
 }
 
 function saveWildcard() {
-  const val = document.getElementById("wildcardInput")?.value?.trim() || "";
-  dayData.wildcardName = val;
-  // Auto-tick wildcard if a name is set
-  if (val) {
-    dayData.delightChecks = lwwSet(dayData.delightChecks, 'wildcard', true);
-  }
-  touch(); saveDay(); render(); toast("Wildcard saved");
+  dayData.wildcardName = document.getElementById("wildcardInput").value.trim();
+  if (dayData.wildcardName) dayData.delightChecks = lwwSet(dayData.delightChecks, 'wildcard', true);
+  commitDay("Wildcard saved");
 }
 
 /* ═══════════════════════════════════════════════════
    MODALS
    ═══════════════════════════════════════════════════ */
-function showModal(type) {
-  const c = document.getElementById("modalContainer");
-  if (type === "plan") c.innerHTML = renderPlanModal();
-  else if (type === "custom") {
-    if (!_editingFood) _editingFood = null; // ensure clean state for new adds
-    c.innerHTML = renderCustomFoodModal();
-    if (!_editingFood) loadRecentFoodsUI(); // load recent dishes for new adds
-  }
-  else if (type === "water") c.innerHTML = renderWaterModal();
-  c.querySelector(".modal-overlay")?.addEventListener("click", e => { if (e.target.classList.contains("modal-overlay")) { _editingFood = null; closeModal(); } });
+// Shows a dialog; the ✕ and a tap beside it close it. Title and body are HTML.
+function openModal(title, body, { into = 'modalContainer', className = '', close = closeModal } = {}) {
+  const container = document.getElementById(into);
+  container.innerHTML = `<div class="modal-overlay ${className}"><div class="modal">
+    <div class="modal-head"><div class="modal-title">${title}</div><button class="modal-close" aria-label="Close">✕</button></div>
+    <div class="modal-body">${body}</div></div></div>`;
+  container.onclick = e => { if (e.target.matches('.modal-overlay, .modal-close')) close(); };
   refreshIcons();
 }
 function closeModal() { document.getElementById("modalContainer").innerHTML = ""; }
 
-function renderPlanModal() {
+const isLogged = meal => activeItems(dayData.foods).some(f => f.name === meal.name && f.meal === meal.meal);
+
+function openPlanModal() {
   const plan = MEAL_PLAN[dow(selectedDate)];
-  if (!plan) return "<div class='modal-overlay'><div class='modal'><div class='modal-head'><div class='modal-title'>No plan</div><button class='modal-close' onclick='closeModal()'>✕</button></div><div class='modal-body'><p>No meal plan for this day.</p></div></div></div>";
-  const items = plan.meals.map(m => {
-    const added = activeItems(dayData.foods).some(f => f.name === m.name && f.meal === m.meal);
-    return `<div class="plan-item ${added ? "added" : ""}" onclick="${added ? "" : "addFromPlan(this)"}">
+  const items = plan.meals.map((m, i) => {
+    const added = isLogged(m);
+    return `<div class="plan-item ${added ? "added" : ""}" ${added ? "" : `onclick="addFromPlan(${i})"`}>
     <div><span class="plan-meal-tag">${m.meal}</span>${added ? '<span style="float:right;color:var(--success);font-size:.6rem;font-weight:600">✓ added</span>' : ''}</div>
     <div class="plan-meal-name">${m.name}</div>
     <div class="plan-meal-desc">${m.desc}</div>
     <div class="plan-meal-macros"><span>${m.cal} kcal</span><span>P:${m.protein}g</span><span>C:${m.carbs}g</span><span>F:${m.fat}g</span></div>
-    <div style="display:none" data-food='${esc(JSON.stringify(m))}'></div>
   </div>`;
   }).join("");
   const prepHtml = PREP_GUIDE.map(s => `
     <div style="margin-bottom:.5rem"><div style="font-size:.68rem;font-weight:600;color:var(--accent);margin-bottom:.2rem">${s.title}</div>
     ${s.items.map(i => `<div style="font-size:.66rem;color:var(--muted);line-height:1.5;padding-left:.7rem;position:relative"><span style="position:absolute;left:0">·</span>${i}</div>`).join("")}</div>`).join("");
-  return `<div class="modal-overlay"><div class="modal">
-  <div class="modal-head"><div class="modal-title">${plan.label} · ${plan.tag}</div><button class="modal-close" onclick="closeModal()">✕</button></div>
-  <div class="modal-body">
+  openModal(`${plan.label} · ${plan.tag}`, `
   <details style="margin-bottom:.6rem;border:1px solid var(--border);border-radius:6px;padding:.5rem .7rem">
     <summary style="font-size:.7rem;font-weight:600;cursor:pointer;color:var(--text)">🍳 Weekly batch-prep guide <span style="color:var(--muted);font-weight:400">(cook 2×, eat all week)</span></summary>
     <div style="margin-top:.5rem">${prepHtml}</div>
   </details>
-  ${items}<button class="btn-primary" style="width:100%;margin-top:.5rem" onclick="addAllPlan()">Add all remaining</button></div></div></div>`;
+  ${items}<button class="btn-primary" style="width:100%;margin-top:.5rem" onclick="addAllPlan()">Add all remaining</button>`);
 }
-async function addFromPlan(el) {
-  const data = JSON.parse(el.querySelector("[data-food]").dataset.food);
+
+// Logged at once with the plan's own numbers; the micronutrients follow when the
+// AI answers, if the meal is still on the day being shown.
+async function addFromPlan(i) {
+  const meal = MEAL_PLAN[dow(selectedDate)].meals[i];
   closeModal();
-  let finalData = { ...data, fromPlan: true, fiber: num0(data.fiber), micros: {} };
-  const btn = el;
-  const oldContent = btn.innerHTML;
-  btn.innerHTML = `<div style="text-align:center;font-size:.8rem;color:var(--muted)">Estimating micros...</div>`;
-  btn.style.pointerEvents = 'none';
-
+  const { id } = addFood({ ...meal, fromPlan: true, micros: {} });
   try {
-    // Estimate fiber and micros
-    const sys = `You are a nutrition estimator. Estimate fiber (g) and micronutrients for the given food and macros. Currency INR. Reply ONLY with a valid JSON object matching this structure EXACTLY:
-{"fiber": number, "micros": { "vitamin_a_ug": number, "vitamin_d_ug": number, "vitamin_k": number, "vitamin_b6": number, "vitamin_b12": number, "vitamin_c_mg": number, "calcium_mg": number, "iron_mg": number, "magnesium_mg": number, "sodium_mg": number, "potassium_mg": number, "zinc_mg": number }}`;
-    const prompt = `Food: ${data.name} ${data.desc}. Macros: ${data.cal}kcal, ${data.protein}g protein, ${data.carbs}g carbs, ${data.fat}g fat.`;
-    const est = await fetchLLM(prompt, sys, 'groq', 'llama-3.3-70b-versatile');
-    finalData.fiber = num0(est.fiber) || num0(data.fiber) || 0;
-    finalData.micros = est.micros || {};
-    toast("Added with estimated micros", "success");
-  } catch (e) {
-    console.warn("Micro estimation failed", e);
-    toast("Added without micros (No API Key or Error)", "warn");
-  }
-
-  addFood(finalData);
-  btn.innerHTML = oldContent;
-  btn.style.pointerEvents = 'auto';
+    const { micros } = await estimateMicros(`${meal.name} ${meal.desc}`, meal);
+    const entry = activeItems(dayData?.foods).find(f => f.id === id);
+    if (!entry || !micros) return;
+    entry.micros = micros;
+    commitDay();
+  } catch (e) { console.warn("Micro estimation failed", e); }
 }
 
 function addAllPlan() {
-  const plan = MEAL_PLAN[dow(selectedDate)];
-  if (!plan) return;
-  plan.meals.forEach(m => { if (!activeItems(dayData.foods).some(f => f.name === m.name && f.meal === m.meal)) addFood({ ...m, fromPlan: true }); });
+  const left = MEAL_PLAN[dow(selectedDate)].meals.filter(m => !isLogged(m));
   closeModal();
+  if (!left.length) return;
+  left.forEach(m => pushFood({ ...m, fromPlan: true }));
+  commitDay(`✓ ${left.length} planned meal${left.length > 1 ? 's' : ''} added`);
 }
 
-function renderCustomFoodModal() {
-  const isEdit = !!_editingFood;
-  const ef = _editingFood || {};
-  return `<div class="modal-overlay"><div class="modal">
-  <div class="modal-head"><div class="modal-title">${isEdit ? 'Edit Food' : 'Add Custom Food'}</div><button class="modal-close" onclick="_editingFood=null;closeModal()">✕</button></div>
-  <div class="modal-body">
+/* ─── Add or edit a food ─── */
+let editingFood = null, foodPhoto = null, foodPhotoMode = 'meal'; // or 'label'
+
+function editFood(id) {
+  const food = activeItems(dayData.foods).find(f => f.id === id);
+  if (food) openFoodModal(food);
+}
+
+function openFoodModal(food = null) {
+  editingFood = food;
+  foodPhoto = null;
+  foodPhotoMode = 'meal';
+  const meals = ['Breakfast', 'Mid-Morning', 'Lunch', 'Afternoon', 'Dinner', 'Before Bed', 'Snack'];
+  const meal = food?.meal || inferMealFromTime();
+  const macro = (id, key, label) => `<input class="text-input" id="${id}" type="number" placeholder="${label}" value="${food?.[key] || ''}">`;
+  openModal(food ? 'Edit Food' : 'Add Custom Food', `
     <div id="cfRecentDishes" style="display:none;margin-bottom:.8rem;padding-bottom:.6rem;border-bottom:1px solid var(--border)"></div>
     <div class="custom-grid">
-      <input class="custom-full" id="cfName" placeholder="Name (e.g. Chicken biryani)*" style="font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-      
-      <label class="check-item custom-full" style="padding:0;margin:0;"><input type="checkbox" id="cfIsRecipe" onchange="toggleRecipeMode(this)"><span>Ingredients list / Recipe</span></label>
-      <textarea class="custom-full" id="cfDesc" placeholder="Description / portion" rows="2" style="font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text);resize:vertical;"></textarea>
-      
-      <select class="custom-full" id="cfMeal" style="font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-        ${['Breakfast', 'Mid-Morning', 'Lunch', 'Afternoon', 'Dinner', 'Snack'].map(m => `<option${m === (_editingFood ? _editingFood.meal : inferMealFromTime()) ? ' selected' : ''}>${m}</option>`).join('')}
-      </select>
+      <input class="text-input custom-full" id="cfName" placeholder="Name (e.g. Chicken biryani)*" value="${esc(food?.name)}">
+      <label class="check-item custom-full" style="padding:0;margin:0;"><input type="checkbox" id="cfIsRecipe" onchange="toggleRecipeMode(this.checked)"><span>Ingredients list / Recipe</span></label>
+      <textarea class="text-input custom-full" id="cfDesc" placeholder="Description / portion" rows="2" style="resize:vertical">${esc(food?.desc)}</textarea>
+      <select class="text-input custom-full" id="cfMeal">${meals.map(m => `<option${m === meal ? ' selected' : ''}>${m}</option>`).join('')}</select>
     </div>
-    
     <div style="display:flex;gap:.5rem;margin: .5rem 0;" id="cfMacroInputs">
-      <input id="cfCal" type="number" placeholder="kcal" style="flex:1;min-width:0;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-      <input id="cfPro" type="number" placeholder="Pro" style="flex:1;min-width:0;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-      <input id="cfCarb" type="number" placeholder="Carb" style="flex:1;min-width:0;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-      <input id="cfFat" type="number" placeholder="Fat" style="flex:1;min-width:0;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
-      <input id="cfFib" type="number" placeholder="Fib" style="flex:1;min-width:0;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
+      ${macro('cfCal', 'cal', 'kcal')}${macro('cfPro', 'protein', 'Pro')}${macro('cfCarb', 'carbs', 'Carb')}${macro('cfFat', 'fat', 'Fat')}${macro('cfFib', 'fiber', 'Fib')}
     </div>
-    
     <div style="font-size:.68rem;color:var(--muted);margin-bottom:.6rem;line-height:1.4">Leave macros blank to let AI estimate everything from name/portion.</div>
-    
     <div style="display:flex;gap:.5rem;margin-bottom:.5rem">
-      <button id="cfModeMeal" class="filter-btn active" onclick="triggerFoodPhoto('meal')" style="flex:1;font-size:.78rem;padding:.5rem .6rem">🍽 Meal</button>
-      <button id="cfModeLabel" class="filter-btn" onclick="triggerFoodPhoto('label')" style="flex:1;font-size:.78rem;padding:.5rem .6rem">🏷 Label</button>
-      <input type="file" id="cfPhotoUpload" accept="image/*" style="display:none" onchange="handleFoodPhoto(this)">
+      <button id="cfModeMeal" class="filter-btn active" onclick="pickFoodPhoto('meal')" style="flex:1;font-size:.78rem;padding:.5rem .6rem">🍽 Meal</button>
+      <button id="cfModeLabel" class="filter-btn" onclick="pickFoodPhoto('label')" style="flex:1;font-size:.78rem;padding:.5rem .6rem">🏷 Label</button>
+      <input type="file" id="cfPhotoUpload" accept="image/*" style="display:none" onchange="loadFoodPhoto(this)">
     </div>
     <div id="cfPortionRow" style="display:none;margin-bottom:.5rem">
-      <input id="cfPortion" placeholder="Portion (e.g. 250ml, 40g, 2 scoops)" style="width:100%;font-family:var(--font);font-size:.8rem;padding:.45rem .6rem;border-radius:5px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--text)">
+      <input class="text-input" id="cfPortion" placeholder="Portion (e.g. 250ml, 40g, 2 scoops)">
       <div style="font-size:.65rem;color:var(--muted);margin-top:.25rem">For labels: enter your actual portion to scale the extracted values.</div>
     </div>
     <div id="cfPhotoPreview" style="display:none;margin-bottom:.5rem;border-radius:8px;overflow:hidden;border:1px solid var(--border);position:relative">
       <img id="cfPhotoImg" style="width:100%;display:block;max-height:150px;object-fit:cover;">
       <button onclick="clearFoodPhoto()" style="position:absolute;top:5px;right:5px;background:rgba(0,0,0,.5);color:#fff;border:none;border-radius:50%;width:24px;height:24px;cursor:pointer">✕</button>
     </div>
-
-    <button class="btn-primary" id="cfBtn" style="width:100%" onclick="addCustomFood()">${isEdit ? 'Save Changes' : 'Add Food'}</button>
-  </div></div></div>`;
+    <button class="btn-primary" id="cfBtn" style="width:100%" onclick="saveFood()">${food ? 'Save Changes' : 'Add Food'}</button>`);
+  if (!food) showRecentFoods();
 }
 
-let _editingFood = null; // When editing, holds the food object being edited
+let recentFoods = [];
 
-function editFood(id) {
-  const food = activeItems(dayData.foods).find(f => f.id === id);
-  if (!food) return;
-  _editingFood = { ...food };
-  showModal('custom');
-  // Pre-fill form fields after modal renders
-  setTimeout(() => {
-    const el = (id) => document.getElementById(id);
-    if (el('cfName')) el('cfName').value = food.name || '';
-    if (el('cfDesc')) el('cfDesc').value = food.desc || '';
-    if (el('cfCal')) el('cfCal').value = food.cal || '';
-    if (el('cfPro')) el('cfPro').value = food.protein || '';
-    if (el('cfCarb')) el('cfCarb').value = food.carbs || '';
-    if (el('cfFat')) el('cfFat').value = food.fat || '';
-    if (el('cfFib')) el('cfFib').value = food.fiber || '';
-  }, 50);
+// Offers what was eaten yesterday and the day before, minus today's.
+async function showRecentFoods() {
+  if (!currentUser) return;
+  const box = document.getElementById('cfRecentDishes');
+  const nameOf = f => String(f.name).toLowerCase().trim();
+  const days = await Promise.all([-1, -2].map(n => dayRef(addDays(todayStr(), n)).get().then(doc => doc.data(), () => null)));
+  if (!box.isConnected) return; // closed meanwhile
+  const seen = new Set(activeItems(dayData.foods).map(nameOf));
+  recentFoods = days.flatMap(day => activeItems(day?.foods)).filter(f => !seen.has(nameOf(f)) && seen.add(nameOf(f))).slice(0, 10);
+  if (!recentFoods.length) return;
+  box.innerHTML = `<details open><summary style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.4rem;font-weight:600;cursor:pointer;list-style:none;display:flex;align-items:center;gap:.3rem"><span>Recent</span><span style="margin-left:auto;font-size:.6rem;opacity:.6">${recentFoods.length}</span></summary><div style="max-height:200px;overflow-y:auto">
+    ${recentFoods.map((f, i) => `<div class="food-item" style="cursor:pointer;margin-bottom:.25rem" onclick="readdRecentFood(${i})">
+      <div class="food-icon">${licon(MEAL_ICONS[f.meal] || 'utensils', 13)}</div>
+      <div class="food-info"><div class="food-name" style="font-size:.75rem">${esc(f.name)}</div>
+        <div class="food-meta">${esc(f.meal)} · ${Math.round(num0(f.cal))} kcal · P:${Math.round(num0(f.protein))}g</div></div>
+      <div style="font-size:.65rem;color:var(--accent);font-weight:600">+ add</div>
+    </div>`).join('')}</div></details>`;
+  box.style.display = 'block';
+  refreshIcons();
 }
 
-let _recentFoodsCache = [];
-
-function readdRecentFood(idx) {
-  const food = _recentFoodsCache[idx];
-  if (!food) return;
-  const f = { name: food.name, desc: food.desc || '', meal: food.meal, cal: food.cal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber, micros: food.micros || {}, estimated: food.estimated || false };
-  addFood(f);
+function readdRecentFood(i) {
+  const { name, desc = '', meal, cal, protein, carbs, fat, fiber = 0, micros = {}, estimated = false } = recentFoods[i];
+  addFood({ name, desc, meal, cal, protein, carbs, fat, fiber, micros, estimated });
   closeModal();
 }
 
-async function loadRecentFoodsUI() {
-  const container = document.getElementById('cfRecentDishes');
-  if (!container) return;
-  try {
-    const dates = [];
-    for (let i = 1; i <= 2; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      dates.push(localDateStr(d));
-    }
-    const todayNames = new Set(activeItems(dayData?.foods || []).map(f => f.name.toLowerCase().trim()));
-    const recentFoods = [];
-    for (const date of dates) {
-      try {
-        const doc = await dayRef(date).get();
-        if (doc.exists) {
-          activeItems(doc.data().foods || []).forEach(f => {
-            if (!todayNames.has(f.name.toLowerCase().trim()) && !recentFoods.some(r => r.name.toLowerCase().trim() === f.name.toLowerCase().trim())) {
-              recentFoods.push({ ...f, _date: date });
-            }
-          });
-        }
-      } catch (_) { }
-    }
-    if (recentFoods.length === 0) { container.style.display = 'none'; return; }
-    _recentFoodsCache = recentFoods.slice(0, 10);
-    container.innerHTML = `<details open><summary style="font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.4rem;font-weight:600;cursor:pointer;list-style:none;display:flex;align-items:center;gap:.3rem"><span>Recent</span><span style="margin-left:auto;font-size:.6rem;opacity:.6">${_recentFoodsCache.length}</span></summary><div style="max-height:200px;overflow-y:auto">` +
-      _recentFoodsCache.map((f, idx) => {
-        return `<div class="food-item" style="cursor:pointer;margin-bottom:.25rem" onclick="readdRecentFood(${idx})">
-          <div class="food-icon">${licon(MEAL_ICONS[f.meal] || 'utensils', 13)}</div>
-          <div class="food-info"><div class="food-name" style="font-size:.75rem">${esc(f.name)}</div>
-            <div class="food-meta">${esc(f.meal)} · ${Math.round(num0(f.cal))} kcal · P:${Math.round(num0(f.protein))}g</div></div>
-          <div style="font-size:.65rem;color:var(--accent);font-weight:600">+ add</div>
-        </div>`;
-      }).join('') + `</div></details>`;
-    container.style.display = 'block';
-    refreshIcons();
-  } catch (_) { container.style.display = 'none'; }
-}
-
-let currentFoodPhotoBase64 = null;
-function toggleRecipeMode(el) {
+function toggleRecipeMode(on) {
   const desc = document.getElementById('cfDesc');
-  const macros = document.getElementById('cfMacroInputs');
-  if (el.checked) {
-    desc.placeholder = "e.g.\n200g chicken breast\n1 tbsp olive oil\n100g white rice\n1 tsp ghee";
-    desc.style.resize = 'none';
-    desc.style.overflow = 'hidden';
-    desc.style.minHeight = '80px';
-    macros.style.display = 'none';
-    // enable auto-expand
-    desc.oninput = function () {
-      this.style.height = 'auto';
-      this.style.height = Math.min(this.scrollHeight, 280) + 'px';
-    };
-  } else {
-    desc.placeholder = "Description / portion";
-    desc.style.resize = 'vertical';
-    desc.style.overflow = '';
-    desc.style.height = '';
-    desc.style.minHeight = '';
-    desc.oninput = null;
-    macros.style.display = 'flex';
-  }
+  document.getElementById('cfMacroInputs').style.display = on ? 'none' : 'flex';
+  desc.placeholder = on ? "e.g.\n200g chicken breast\n1 tbsp olive oil\n100g white rice\n1 tsp ghee" : "Description / portion";
+  desc.rows = on ? 5 : 2;
 }
 
-let currentPhotoMode = 'meal'; // 'meal' or 'label'
-
-function setPhotoMode(mode) {
-  currentPhotoMode = mode;
+function setFoodPhotoMode(mode) {
+  foodPhotoMode = mode;
   document.getElementById('cfModeMeal').classList.toggle('active', mode === 'meal');
   document.getElementById('cfModeLabel').classList.toggle('active', mode === 'label');
   document.getElementById('cfPortionRow').style.display = mode === 'label' ? 'block' : 'none';
 }
-
-function triggerFoodPhoto(mode) {
-  setPhotoMode(mode);
+function pickFoodPhoto(mode) {
+  setFoodPhotoMode(mode);
   document.getElementById('cfPhotoUpload').click();
 }
-
-function handleFoodPhoto(el) {
-  if (!el.files || !el.files[0]) return;
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    currentFoodPhotoBase64 = e.target.result;
-    document.getElementById('cfPhotoImg').src = currentFoodPhotoBase64;
-    document.getElementById('cfPhotoPreview').style.display = 'block';
-  };
-  reader.readAsDataURL(el.files[0]);
+async function loadFoodPhoto(input) {
+  const photo = await readPhoto(input);
+  if (!photo || !input.isConnected) return;
+  foodPhoto = photo;
+  document.getElementById('cfPhotoImg').src = photo;
+  document.getElementById('cfPhotoPreview').style.display = 'block';
 }
-
 function clearFoodPhoto() {
-  currentFoodPhotoBase64 = null;
-  document.getElementById('cfPhotoUpload').value = '';
+  foodPhoto = null;
   document.getElementById('cfPhotoPreview').style.display = 'none';
-  setPhotoMode('meal');
+  setFoodPhotoMode('meal');
 }
 
-async function addCustomFood() {
-  const n = document.getElementById("cfName").value.trim();
-  const meal = document.getElementById("cfMeal").value;
-  const desc = document.getElementById("cfDesc").value.trim();
+// The first photo in a file input, small enough to send. Empties the input, so
+// the same photo can be picked again.
+async function readPhoto(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return null;
+  try { return await shrinkPhoto(file, 1600); } catch (e) { toast(e.message, 'error'); return null; }
+}
+
+async function saveFood() {
+  const field = id => document.getElementById(id).value.trim();
+  const button = document.getElementById("cfBtn");
+  const editing = editingFood, photo = foodPhoto;
+  const name = field('cfName'), desc = field('cfDesc'), meal = field('cfMeal');
   const isRecipe = document.getElementById('cfIsRecipe').checked;
+  const typed = { cal: num0(field('cfCal')), protein: num0(field('cfPro')), carbs: num0(field('cfCarb')), fat: num0(field('cfFat')), fiber: num0(field('cfFib')) };
+  const hasMacros = !photo && !isRecipe && !hasNoMacros(typed);
+  if (!photo && !isRecipe && !name) { toast("Enter a name"); return; }
+  if (!photo && isRecipe && !desc) { toast("Enter ingredients", "warn"); return; }
 
-  let c = 0, p = 0, cb = 0, f = 0, fb = 0, hasMacros = false;
-  if (!isRecipe && !currentFoodPhotoBase64) {
-    if (!n) { toast("Enter a name"); return; }
-    c = parseFloat(document.getElementById("cfCal").value) || 0;
-    p = parseFloat(document.getElementById("cfPro").value) || 0;
-    cb = parseFloat(document.getElementById("cfCarb").value) || 0;
-    f = parseFloat(document.getElementById("cfFat").value) || 0;
-    fb = parseFloat(document.getElementById("cfFib").value) || 0;
-    hasMacros = c > 0 || p > 0 || cb > 0 || f > 0;
-  }
+  const label = button.textContent;
+  const showStatus = text => { button.textContent = text; };
+  button.disabled = true;
+  showStatus("Estimating...");
+  if (hasMacros && !typed.cal) typed.cal = Math.round(typed.protein * 4 + typed.carbs * 4 + typed.fat * 9);
 
-  const btn = document.getElementById("cfBtn");
-  btn.textContent = "Estimating AI...";
-  btn.disabled = true;
-
-  let finalData = { name: n || (currentFoodPhotoBase64 ? 'Image Analysis' : 'Recipe'), desc, meal, cal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, micros: {}, estimated: false };
-
-  const sysBase = `{"fiber": number, "micros": { "vitamin_a_ug": number, "vitamin_d_ug": number, "vitamin_k": number, "vitamin_b6": number, "vitamin_b12": number, "vitamin_c_mg": number, "calcium_mg": number, "iron_mg": number, "magnesium_mg": number, "sodium_mg": number, "potassium_mg": number, "zinc_mg": number }}`;
-  const sysFull = `{"name": string, "cal": number, "protein": number, "carbs": number, "fat": number, ` + sysBase.slice(1);
-
-  // Helper: check if estimation returned all-zero macros
-  const isAllZero = (est) => !est || (num0(est.cal) === 0 && num0(est.protein) === 0 && num0(est.carbs) === 0 && num0(est.fat) === 0);
-
+  let found; // { cal, protein, …, micros, note } and any name or desc read from the photo
   try {
-    if (currentFoodPhotoBase64) {
-      const userPortion = (document.getElementById('cfPortion')?.value || '').trim();
-      let visionOk = false;
-
-      if (currentPhotoMode === 'label') {
-        // ── Pipeline 1: Label OCR + Portion Scaling ──────────────────
-        try {
-          btn.textContent = "Reading label...";
-          const labelSys = `You are a nutrition label OCR expert. Extract the exact macro values from the nutrition label in this image. Also extract the serving size shown on the label. Reply ONLY with this JSON: {"name":string,"servingSize":string,"servingSizeG":number,"cal":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"micros":{"vitamin_a_ug":number,"vitamin_d_ug":number,"vitamin_k":number,"vitamin_b6":number,"vitamin_b12":number,"vitamin_c_mg":number,"calcium_mg":number,"iron_mg":number,"magnesium_mg":number,"sodium_mg":number,"potassium_mg":number,"zinc_mg":number}}`;
-          const labelPmt = `Extract ALL nutrition values exactly as shown on this label. Include the serving size. Do not estimate — read the exact printed values.`;
-          const raw = await fetchVisionLLM(labelPmt, labelSys, currentFoodPhotoBase64, 'groq', 'meta-llama/llama-4-scout-17b-16e-instruct');
-          // Portion scaling
-          let scaleFactor = 1;
-          if (userPortion && raw.servingSizeG > 0) {
-            const portionG = parsePortionToG(userPortion, raw.servingSizeG);
-            if (portionG > 0) scaleFactor = portionG / raw.servingSizeG;
-          }
-          const scaled = {
-            name: n || raw.name || 'Label food',
-            cal: Math.round((raw.cal || 0) * scaleFactor),
-            protein: Math.round((raw.protein || 0) * scaleFactor * 10) / 10,
-            carbs: Math.round((raw.carbs || 0) * scaleFactor * 10) / 10,
-            fat: Math.round((raw.fat || 0) * scaleFactor * 10) / 10,
-            fiber: Math.round((raw.fiber || 0) * scaleFactor * 10) / 10,
-            micros: Object.fromEntries(Object.entries(raw.micros || {}).map(([k, v]) => [k, Math.round((v || 0) * scaleFactor * 10) / 10])),
-          };
-          finalData = { ...finalData, ...scaled, meal, desc: desc || `Label (${raw.servingSize || ''}${userPortion ? ' → ' + userPortion : ''})`, estimated: false };
-          toast(scaleFactor !== 1 ? `Label scanned · scaled to ${userPortion}` : "Label scanned", "success");
-          visionOk = true;
-        } catch (labelErr) {
-          console.warn("Label OCR failed:", labelErr.message);
-        }
-
-      } else {
-        // ── Pipeline 2: Meal Photo — 90B + two-call approach ─────────
-        try {
-          btn.textContent = "Identifying foods...";
-          // Call 1: identify items + weights
-          const itemsSys = `You are a food recognition expert. Identify every distinct food item visible in this image and estimate its weight in grams. Reply ONLY with JSON: {"items":[{"name":string,"weightG":number}]}`;
-          const itemsPmt = `List every food item you can see in this image with an estimated weight in grams.`;
-          const itemsRes = await fetchVisionLLM(itemsPmt, itemsSys, currentFoodPhotoBase64, 'groq', 'meta-llama/llama-4-scout-17b-16e-instruct');
-          const items = itemsRes?.items || [];
-
-          let totalMacros = { cal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, micros: {} };
-          if (items.length > 0) {
-            btn.textContent = "Estimating macros...";
-            // Call 2: macros per 100g for each item
-            const macroSys = `You are a nutrition database. For each food item in the list, provide macros per 100g. Reply ONLY with JSON: {"items":[{"name":string,"cal":number,"protein":number,"carbs":number,"fat":number,"fiber":number}]}`;
-            const macroPmt = `Provide macros per 100g for each of these foods: ${items.map(it => it.name).join(', ')}`;
-            const macroRes = await fetchLLM(macroPmt, macroSys, 'groq', 'llama-3.3-70b-versatile');
-            const macroItems = macroRes?.items || [];
-            // Sum up totals: macros × (weight / 100)
-            items.forEach(it => {
-              const m = macroItems.find(x => x.name?.toLowerCase() === it.name?.toLowerCase()) || macroItems[0];
-              if (!m) return;
-              const f = (it.weightG || 100) / 100;
-              totalMacros.cal += Math.round((m.cal || 0) * f);
-              totalMacros.protein += (m.protein || 0) * f;
-              totalMacros.carbs += (m.carbs || 0) * f;
-              totalMacros.fat += (m.fat || 0) * f;
-              totalMacros.fiber += (m.fiber || 0) * f;
-            });
-            totalMacros.protein = Math.round(totalMacros.protein * 10) / 10;
-            totalMacros.carbs = Math.round(totalMacros.carbs * 10) / 10;
-            totalMacros.fat = Math.round(totalMacros.fat * 10) / 10;
-            totalMacros.fiber = Math.round(totalMacros.fiber * 10) / 10;
-            // Micros via a single extra LLM call
-            try {
-              const microRes = await fetchLLM(`Meal: ${n || items.map(it => `${it.name} ${it.weightG}g`).join(', ')}. Macros: ${totalMacros.cal}kcal P:${totalMacros.protein}g`, `Estimate micronutrients for this meal. Reply ONLY with JSON: {"micros":{"vitamin_a_ug":number,"vitamin_d_ug":number,"vitamin_k":number,"vitamin_b6":number,"vitamin_b12":number,"vitamin_c_mg":number,"calcium_mg":number,"iron_mg":number,"magnesium_mg":number,"sodium_mg":number,"potassium_mg":number,"zinc_mg":number}}`, 'groq', 'llama-3.3-70b-versatile');
-              totalMacros.micros = microRes?.micros || {};
-            } catch (_) { }
-          }
-
-          if (totalMacros.cal > 0) {
-            finalData = { ...finalData, ...totalMacros, name: n || items.map(i => i.name).join(' + ') || 'Meal', meal, desc: desc || items.map(it => `${it.name} ~${it.weightG}g`).join(', '), estimated: true };
-            toast("Meal analysed", "success");
-            visionOk = true;
-          }
-        } catch (mealErr) {
-          console.warn("Meal vision failed:", mealErr.message);
-        }
-      }
-
-      if (!visionOk) {
-        if (!n && !desc) throw new Error("Image analysis unavailable. Please add a food name.");
-        btn.textContent = "Estimating (text)...";
-        const fbPrompt = `Food: ${n || 'Food from photo'} ${desc}. Assume 1 standard Indian serving.`;
-        const est = await fetchLLM(fbPrompt, `You are a nutrition estimator for Indian foods. Estimate ALL macros and micros. Reply ONLY with JSON: ${sysFull}`, 'groq', 'llama-3.3-70b-versatile');
-        finalData = { ...finalData, ...est, name: n || 'Food from photo', desc: desc || 'From photo', meal, estimated: true };
-        toast("Added (text estimate – image analysis unavailable)", "warn");
-      }
-    } else if (isRecipe) {
-      // Recipe/Ingredients processing via DB + LLM
-      if (!desc) { toast("Enter ingredients", "warn"); btn.textContent = "Add Food"; btn.disabled = false; return; }
-      const lines = desc.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-      btn.textContent = "Looking up ingredients...";
-      let est;
-      if (lines.length > 0 && /\d/.test(desc)) {
-        // Structured ingredient list — use DB + LLM
-        est = await estimateFromIngredients(lines, n);
-        const src = est._dbHits > 0 ? `${est._dbHits} from DB${est._llmItems > 0 ? ` + ${est._llmItems} via AI` : ''}` : 'AI estimated';
-        if (n) est.name = n;
-        toast(`Added Recipe (${src})`, "success");
-      } else {
-        // Free-form description — fall back to LLM as before
-        const sysMix = `You are a recipe/food nutrition analyzer for Indian foods. Given ingredients or a dish description, estimate the TOTAL macros and micronutrients for the entire prepared dish (1 standard Indian serving). All values must be realistic and non-zero where applicable. Reply ONLY with JSON: ${sysFull}`;
-        est = await fetchLLM(`Recipe/Ingredients:\n${desc}${n ? '\nDish name: ' + n : ''}`, sysMix, 'groq', 'llama-3.3-70b-versatile');
-        if (isAllZero(est)) {
-          est = await fetchLLM(`Estimate nutrition for: ${n || 'Recipe'} (${desc}).`, `You are a nutrition estimator for Indian foods. You MUST provide realistic non-zero values. Reply ONLY with JSON: ${sysFull}`, 'groq', 'llama-3.3-70b-versatile');
-        }
-        if (n) est.name = n;
-        toast("Added Recipe", "success");
-      }
-      finalData = { ...finalData, ...est, meal, estimated: true };
-      if (n) finalData.name = n;
-      finalData.desc = desc;
-
-    } else if (hasMacros) {
-      finalData.cal = c > 0 ? c : Math.round(p * 4 + cb * 4 + f * 9);
-      finalData.protein = p; finalData.carbs = cb; finalData.fat = f; finalData.fiber = fb;
-      const prompt = `Food: ${n} ${desc}. Macros: ${finalData.cal}kcal, P:${p}g, C:${cb}g, F:${f}g, Fib:${fb}g.`;
-      const sysMicros = `You are a nutrition estimator for Indian foods. You MUST estimate realistic non-zero micronutrients based on the food name and macros. Reply ONLY with JSON: ${sysBase}`;
-      let est = await fetchLLM(prompt, sysMicros, 'groq', 'llama-3.3-70b-versatile');
-
-      const isMicrosZero = Object.values(est?.micros || {}).every(v => num0(v) === 0);
-      if (isMicrosZero) {
-        console.warn('Micros estimation returned all zeros, retrying...');
-        est = await fetchLLM(`Estimate ONLY detailed micronutrients for: ${n} (${desc}). You MUST provide realistic non-zero values.`, sysMicros, 'groq', 'llama-3.3-70b-versatile');
-        console.log('Micros retry:', JSON.stringify(est));
-      }
-
-      if (!fb) finalData.fiber = est.fiber || 0;
-      finalData.micros = est.micros || {};
-      toast("Added with estimated micros", "success");
-
-    } else {
-      // ── Pipeline 3: Two-stage LLM validation ─────────────────────
-      const prompt = `Food: ${n} ${desc}. Assume 1 standard Indian serving size. Include all macros (protein, carbs, fat) — carbs should account for any sauce, gravy, onions, spices, or starchy components.`;
-      let est = await fetchLLM(prompt, `You are a nutrition estimator for Indian foods. Estimate ALL macros (cal, protein, carbs, fat), fiber, and micronutrients for a standard serving. Carbs must include starchy components, sauces, and gravies. All values must be realistic and non-zero where applicable. Reply ONLY with JSON: ${sysFull}`, 'groq', 'llama-3.3-70b-versatile');
-      console.log('Food LLM Stage 1:', JSON.stringify(est));
-      // Stage 2: validation pass
-      if (!isAllZero(est)) {
-        try {
-          btn.textContent = "Validating...";
-          const valPrompt = `I estimated nutrition for "${n || desc}": ${est.cal}kcal, protein:${est.protein}g, carbs:${est.carbs}g, fat:${est.fat}g, fiber:${est.fiber}g. Does this look accurate for a typical Indian serving? If any value is clearly wrong (e.g. zero carbs for a rice dish, unrealistically high protein), correct it. Otherwise return the same values unchanged.`;
-          const validated = await fetchLLM(valPrompt, `You are a nutrition fact-checker for Indian foods. Validate or correct the given estimate. Reply ONLY with JSON: ${sysFull}`, 'groq', 'llama-3.3-70b-versatile');
-          console.log('Food LLM Stage 2 (validated):', JSON.stringify(validated));
-          if (!isAllZero(validated)) est = validated;
-        } catch (valErr) {
-          console.warn('Validation pass failed, using stage-1 estimate:', valErr.message);
-        }
-      } else {
-        console.warn('Food estimation returned all zeros, retrying...');
-        est = await fetchLLM(`Estimate detailed nutrition for 1 serving of ${n}. Must include realistic cal, protein, carbs, and fat values.`, `You are a nutrition database. Provide realistic non-zero nutrition values. Reply ONLY with JSON: ${sysFull}`, 'groq', 'llama-3.3-70b-versatile');
-      }
-      finalData = { ...finalData, ...est, name: n, desc: desc, meal: meal, estimated: true };
-      toast("Added (AI estimated + validated)", "success");
-    }
-
-    if (_editingFood) {
-      // Update existing food in-place
-      dayData.foods = (dayData.foods || []).map(f => f.id === _editingFood.id ? { ...f, ...finalData, id: f.id, addedAt: f.addedAt, deletedAt: '' } : f);
-      touch(); saveDay(); render();
-      toast("Updated: " + finalData.name, "success");
-      _editingFood = null;
-    } else {
-      addFood(finalData);
-    }
-    currentFoodPhotoBase64 = null;
-    closeModal();
+    if (photo) found = await foodFromPhoto({ name, desc, photo, isLabel: foodPhotoMode === 'label', portion: field('cfPortion') }, showStatus);
+    else if (isRecipe) found = await foodFromRecipe(name, desc, showStatus);
+    else if (hasMacros) found = { ...typed, ...await microsFor(name, desc, typed), estimated: false };
+    else found = await foodFromName(name, desc, showStatus);
   } catch (e) {
     console.error("Estimation failed", e);
-    if (hasMacros && !isRecipe && !currentFoodPhotoBase64) {
-      if (_editingFood) {
-        dayData.foods = (dayData.foods || []).map(f => f.id === _editingFood.id ? { ...f, ...finalData, id: f.id, addedAt: f.addedAt, deletedAt: '' } : f);
-        touch(); saveDay(); render();
-        toast("Updated without micros", "warn");
-        _editingFood = null;
-      } else {
-        addFood(finalData);
-      }
-      closeModal();
-      toast("Added without micros (No API Key or Error)", "warn");
-    } else {
-      toast("AI failed. Set API key or enter manually.", "error");
-      btn.textContent = _editingFood ? "Save Changes" : "Add Food";
-      btn.disabled = false;
+    if (!hasMacros) {
+      toast("The AI estimate failed. Try again, or enter the macros yourself.", "error");
+      button.textContent = label;
+      button.disabled = false;
+      return;
     }
+    found = { ...typed, estimated: false, note: 'without micros' };
   }
+
+  const { note, ...data } = found;
+  const food = { micros: {}, estimated: true, desc, ...data, name: name || data.name || 'Recipe', meal };
+  if (editing) {
+    dayData.foods = dayData.foods.map(f => f.id === editing.id ? { ...f, ...food } : f);
+    commitDay(`Updated: ${food.name}${note ? ' · ' + note : ''}`);
+  } else addFood(food, note);
+  if (button.isConnected) closeModal();
 }
 
-function renderWaterModal() {
-  return `<div class="modal-overlay"><div class="modal">
-  <div class="modal-head"><div class="modal-title">Add Water</div><button class="modal-close" onclick="closeModal()">✕</button></div>
-  <div class="modal-body">
-    <div class="form-row"><div class="form-field"><label>Amount (mL)</label><input type="number" id="waterCustom" value="250" min="0" step="10"></div></div>
-    <button class="btn-primary" style="width:100%" onclick="addWater(parseInt(document.getElementById('waterCustom').value)||250);closeModal();">Add</button>
-  </div></div></div>`;
+/* ─── What the AI is asked about food ─── */
+const MACROS = ['cal', 'protein', 'carbs', 'fat', 'fiber'];
+const MACROS_JSON = MACROS.map(k => `"${k}":number`).join(',');
+const MICROS_JSON = `"micros":{${MICROS.map(m => `"${m.key}":number`).join(',')}}`;
+const FOOD_JSON = `{"name":string,${MACROS_JSON},${MICROS_JSON}}`;
+
+const hasNoMacros = f => !['cal', 'protein', 'carbs', 'fat'].some(k => num0(f?.[k]) > 0);
+
+// The macros of a food, times `factor`, as whole kcal and tenths of a gram.
+function macrosOf(food, factor = 1) {
+  return Object.fromEntries(MACROS.map(k => [k, k === 'cal' ? Math.round(num0(food?.[k]) * factor) : round1(num0(food?.[k]) * factor)]));
+}
+// Total of [macros per 100 g, grams] pairs.
+function sumPer100g(parts) {
+  const total = {};
+  MACROS.forEach(k => { total[k] = parts.reduce((sum, [food, grams]) => sum + num0(food[k]) * grams / 100, 0); });
+  return total;
+}
+const macroLine = f => `${f.cal}kcal, P:${f.protein}g, C:${f.carbs}g, F:${f.fat}g`;
+
+function estimateMicros(food, macros) {
+  return fetchLLM(`Food: ${food}. Macros: ${macroLine(macros)}.`,
+    `You are a nutrition estimator for Indian foods. You MUST estimate realistic non-zero micronutrients based on the food name and macros. Reply ONLY with JSON: {"fiber":number,${MICROS_JSON}}`);
 }
 
-/* ═══════════════════════════════════════════════════
-   DELETE ACCOUNT
-   ═══════════════════════════════════════════════════ */
-function openDeleteModal() { document.getElementById("deleteConfirmInput").value = ""; document.getElementById("deleteConfirmBtn").disabled = true; document.getElementById("deleteModal").classList.add("show"); document.getElementById("deleteConfirmInput").oninput = function () { document.getElementById("deleteConfirmBtn").disabled = this.value.trim() !== "DELETE"; }; }
-function closeDeleteModal() { document.getElementById("deleteModal").classList.remove("show"); }
-async function confirmDeleteAccount() {
-  if (document.getElementById("deleteConfirmInput").value.trim() !== "DELETE") return;
+// Asks for a whole food, and once more if the answer is all zeros.
+async function estimateFood(prompt, system) {
+  const ask = () => fetchLLM(prompt, `${system} All values must be realistic and non-zero where applicable. Reply ONLY with JSON: ${FOOD_JSON}`);
+  let est = await ask();
+  if (hasNoMacros(est)) est = await ask();
+  if (hasNoMacros(est)) throw new Error('No macros in the estimate');
+  return { ...macrosOf(est), micros: est.micros || {} };
+}
+
+// Macros typed by the user: only the fiber they left out and the micros are asked.
+async function microsFor(name, desc, typed) {
+  const noMicros = est => !Object.values(est?.micros || {}).some(v => num0(v) > 0);
+  let est = await estimateMicros(`${name} ${desc}`, typed);
+  if (noMicros(est)) est = await estimateMicros(`${name} ${desc}`, typed);
+  return { fiber: typed.fiber || num0(est.fiber), micros: est.micros || {}, note: 'micros estimated' };
+}
+
+async function foodFromName(name, desc, showStatus) {
+  let est = await estimateFood(`Food: ${name} ${desc}. Assume 1 standard Indian serving size. Include all macros (protein, carbs, fat) — carbs should account for any sauce, gravy, onions, spices, or starchy components.`,
+    'You are a nutrition estimator for Indian foods. Estimate ALL macros (cal, protein, carbs, fat), fiber, and micronutrients for a standard serving. Carbs must include starchy components, sauces, and gravies.');
+  showStatus("Validating...");
   try {
-    const snap = await db.collection("users").doc(currentUser.uid).collection("days").get();
-    const batch = db.batch(); snap.docs.forEach(d => batch.delete(d.ref));
-    batch.delete(db.collection("users").doc(currentUser.uid)); await batch.commit();
-    await db.runTransaction(async tx => { const s = await tx.get(db.collection("metadata").doc("stats")); const c = s.exists ? (s.data().userCount || 0) : 0; tx.set(db.collection("metadata").doc("stats"), { userCount: Math.max(0, c - 1) }, { merge: true }); });
-    closeDeleteModal(); toast("Account deleted", "success"); await auth.signOut();
-  } catch (e) { toast("Delete failed: " + e.message, "error"); }
+    est = await estimateFood(`I estimated nutrition for "${name}": ${macroLine(est)}, fiber:${est.fiber}g. Does this look accurate for a typical Indian serving? If any value is clearly wrong (e.g. zero carbs for a rice dish, unrealistically high protein), correct it. Otherwise return the same values unchanged.`,
+      'You are a nutrition fact-checker for Indian foods. Validate or correct the given estimate.');
+  } catch (e) { console.warn('Validation pass failed, keeping the first estimate:', e.message); }
+  return { ...est, note: 'AI estimate' };
 }
-document.getElementById("deleteModal").addEventListener("click", e => { if (e.target === document.getElementById("deleteModal")) closeDeleteModal(); });
+
+async function foodFromRecipe(name, desc, showStatus) {
+  const lines = desc.split('\n').map(l => l.trim()).filter(Boolean);
+  if (/\d/.test(desc)) {
+    showStatus("Looking up ingredients...");
+    return estimateFromIngredients(lines, name);
+  }
+  const est = await estimateFood(`Recipe/Ingredients:\n${desc}${name ? '\nDish name: ' + name : ''}`,
+    'You are a recipe/food nutrition analyzer for Indian foods. Given ingredients or a dish description, estimate the TOTAL macros and micronutrients for the entire prepared dish (1 standard Indian serving).');
+  return { ...est, note: 'AI estimate' };
+}
+
+async function foodFromPhoto(input, showStatus) {
+  try {
+    return await (input.isLabel ? foodFromLabel : foodFromMealPhoto)(input, showStatus);
+  } catch (e) { console.warn("Photo analysis failed:", e.message); }
+  const { name, desc } = input;
+  if (!name && !desc) throw new Error("Image analysis unavailable. Please add a food name.");
+  showStatus("Estimating (text)...");
+  const est = await estimateFood(`Food: ${name} ${desc}. Assume 1 standard Indian serving.`, 'You are a nutrition estimator for Indian foods. Estimate ALL macros and micros.');
+  return { name: 'Food from photo', ...est, desc: desc || 'From photo', note: 'from the text, the photo failed' };
+}
+
+// Reads the printed values, then scales them from the label's serving to the user's.
+async function foodFromLabel({ desc, photo, portion }, showStatus) {
+  showStatus("Reading label...");
+  const label = await fetchVisionLLM('Extract ALL nutrition values exactly as shown on this label. Include the serving size. Do not estimate — read the exact printed values.',
+    `You are a nutrition label OCR expert. Extract the exact macro values from the nutrition label in this image. Also extract the serving size shown on the label. Reply ONLY with this JSON: {"name":string,"servingSize":string,"servingSizeG":number,${MACROS_JSON},${MICROS_JSON}}`, photo);
+  if (hasNoMacros(label)) throw new Error('No values on the label');
+  const grams = portion && label.servingSizeG > 0 ? parseAmount(portion)?.grams : 0;
+  const factor = grams > 0 ? grams / label.servingSizeG : 1;
+  return {
+    name: label.name || 'Label food',
+    ...macrosOf(label, factor),
+    micros: Object.fromEntries(Object.entries(label.micros || {}).map(([k, v]) => [k, round1(num0(v) * factor)])),
+    desc: desc || `Label (${label.servingSize || ''}${portion ? ' → ' + portion : ''})`,
+    estimated: false,
+    note: factor === 1 ? 'label scanned' : `label scaled to ${portion}`
+  };
+}
+
+// What is on the plate and how much of it, then the macros per 100 g of each.
+async function foodFromMealPhoto({ name, desc, photo }, showStatus) {
+  showStatus("Identifying foods...");
+  const seen = await fetchVisionLLM('List every food item you can see in this image with an estimated weight in grams.',
+    'You are a food recognition expert. Identify every distinct food item visible in this image and estimate its weight in grams. Reply ONLY with JSON: {"items":[{"name":string,"weightG":number}]}', photo);
+  const items = seen?.items || [];
+  if (!items.length) throw new Error('No food seen');
+
+  showStatus("Estimating macros...");
+  const { items: per100g = [] } = await fetchLLM(`Provide macros per 100g for each of these foods: ${items.map(it => it.name).join(', ')}`,
+    `You are a nutrition database. For each food item in the list, in the same order, provide macros per 100g. Reply ONLY with JSON: {"items":[{"name":string,${MACROS_JSON}}]}`);
+  const nameOf = x => String(x.name).toLowerCase();
+  const macros = macrosOf(sumPer100g(items.map((it, i) => [per100g.find(x => nameOf(x) === nameOf(it)) || per100g[i] || {}, it.weightG || 100])));
+  if (!macros.cal) throw new Error('No macros for the foods seen');
+
+  const listed = items.map(it => `${it.name} ~${it.weightG}g`).join(', ');
+  const est = await estimateMicros(name || listed, macros).catch(() => null);
+  return { name: items.map(it => it.name).join(' + '), ...macros, micros: est?.micros || {}, desc: desc || listed, note: 'meal analysed' };
+}
 
 /* ═══════════════════════════════════════════════════
    PROFILE MODAL
    ═══════════════════════════════════════════════════ */
 function openProfileModal() {
-  const c = document.getElementById("profileModalContainer");
-  c.innerHTML = renderProfileModal();
-  c.querySelector(".modal-overlay")?.addEventListener("click", e => { if (e.target.classList.contains("modal-overlay")) closeProfileModal(); });
-  refreshIcons();
-  if (typeof renderGamificationMounts === 'function') renderGamificationMounts();
+  openModal('My Profile', renderProfileModal(), { into: 'profileModalContainer', className: 'profile-modal', close: closeProfileModal });
+  renderGamificationMounts();
 }
-
-function closeProfileModal() {
-  document.getElementById("profileModalContainer").innerHTML = "";
-}
+function closeProfileModal() { document.getElementById("profileModalContainer").innerHTML = ""; }
+const isProfileOpen = () => !!document.querySelector('#profileModalContainer .modal-overlay');
 
 function collectProfileForm() {
-  const prev = userProfile || getDefaultProfile();
-  const p = getDefaultProfile();
-  p.height = parseFloat(document.getElementById("profHeight").value) || 162;
-  p.weight = prev.weight || 0;
-  p.gender = document.querySelector('input[name="profGender"]:checked')?.value || prev.gender || 'male';
-  p.weightGoal = document.querySelector('input[name="profWeightGoal"]:checked')?.value || 'lose';
-  p.weightGoalRate = parseFloat(document.getElementById("profWeightRate")?.value) || 0.5;
-  p.gainRate = parseFloat(document.getElementById("profGainRate")?.value) || 0.3;
-  p.recomposeMusclePct = parseFloat(document.getElementById("profMusclePct")?.value) || 30;
-  p.exerciseGoal = parseInt(document.getElementById("profExGoal")?.value) || 5;
-  p.trackNutrition = document.getElementById("profTrackNut").checked;
-  p.trackExercise = document.getElementById("profTrackEx").checked;
-  p.trackWellness = document.getElementById("profTrackWell").checked;
-  p.trackSkincare = document.getElementById("profTrackSkin").checked;
-  p.trackHaircare = document.getElementById("profTrackHair").checked;
-  p.trackTrends = document.getElementById("profTrackTrends").checked;
-  // Collect aesthetic targets
-  const at = prev.aestheticTargets || {};
-  const swEl = document.getElementById("profAesSW");
-  const whEl = document.getElementById("profAesWH");
-  if (swEl) at.swRatio = parseFloat(swEl.value) || 1.6;
-  if (whEl) at.whRatio = parseFloat(whEl.value) || 0.70;
-  p.aestheticTargets = at;
-  p.customSkincare = prev.customSkincare;
-  p.customHaircare = prev.customHaircare;
-  p.customSupplements = prev.customSupplements;
-  p.calRamp = prev.calRamp || null; // set via the ramp seg control, not the form — must survive Save
-  p.onboardingComplete = prev.onboardingComplete || true;
-  p.mode = document.getElementById('modeToggle')?.dataset.mode || 'vanilla';
-  return p;
+  const prev = userProfile || {};
+  const number = (id, fallback) => parseFloat(document.getElementById(id)?.value) || fallback;
+  const picked = (name, fallback) => document.querySelector(`input[name="${name}"]:checked`)?.value || fallback;
+  const ticked = id => document.getElementById(id).checked;
+  const targets = { ...prev.aestheticTargets };
+  if (document.getElementById("profAesSW")) targets.swRatio = number("profAesSW", 1.6);
+  if (document.getElementById("profAesWH")) targets.whRatio = number("profAesWH", 0.70);
+  // What the form doesn't show (lists, ramp, weight, mode) stays as it was.
+  return {
+    ...getDefaultProfile(),
+    ...prev,
+    height: number("profHeight", DEFAULT_HEIGHT_CM),
+    gender: picked("profGender", prev.gender || 'male'),
+    weightGoal: picked("profWeightGoal", 'lose'),
+    weightGoalRate: number("profWeightRate", 0.5),
+    gainRate: number("profGainRate", 0.3),
+    recomposeMusclePct: number("profMusclePct", 30),
+    exerciseGoal: num0(document.getElementById("profExGoal").value),
+    trackNutrition: ticked("profTrackNut"),
+    trackExercise: ticked("profTrackEx"),
+    trackWellness: ticked("profTrackWell"),
+    trackSkincare: ticked("profTrackSkin"),
+    trackHaircare: ticked("profTrackHair"),
+    trackTrends: ticked("profTrackTrends"),
+    aestheticTargets: targets,
+    onboardingComplete: true
+  };
+}
+
+// One radio choice drawn as a row; `extra` is HTML at its right-hand side.
+function radioOption(name, value, label, chosen, { extra = '', style = '', onchange = '' } = {}) {
+  return `<label class="profile-option" style="${style}">
+          <input type="radio" name="${name}" value="${value}" ${chosen === value ? 'checked' : ''} onchange="${onchange}"> ${label}${extra}
+        </label>`;
+}
+function trackChip(id, icon, label, on) {
+  return `<label class="profile-chip"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="display:none"> ${licon(icon)} ${label}</label>`;
 }
 
 function renderProfileModal() {
   const p = userProfile || getDefaultProfile();
   const g = p.gender || 'male';
   const at = p.aestheticTargets || {};
-  const selOpt = "document.querySelectorAll('input[name=profWeightGoal]').forEach(i=>i.closest('.profile-option').classList.remove('selected'));this.classList.add('selected')";
+  const amount = (id, value, step, unit) => `<div style="margin-left:auto;display:flex;align-items:center;gap:.3rem">
+            <input type="number" id="${id}" value="${value}" step="${step}" class="profile-inline-input" onclick="event.stopPropagation()"> <span style="font-size:.68rem;color:var(--muted)">${unit}</span>
+          </div>`;
 
   // Build aesthetic targets section based on gender
   let aesHtml = '';
@@ -2659,10 +2270,7 @@ function renderProfileModal() {
     aesHtml += `<div class="form-row" style="margin-top:.4rem"><div class="form-field"><label>Target W:H Ratio</label><input type="number" id="profAesWH" value="${at.whRatio || 0.70}" step="0.01" class="profile-inline-input" style="width:100%"></div></div>`;
   }
 
-  return `<div class="modal-overlay profile-modal"><div class="modal" style="max-height:90vh">
-    <div class="modal-head"><div class="modal-title">My Profile</div><button class="modal-close" onclick="closeProfileModal()">✕</button></div>
-    <div class="modal-body">
-
+  return `
       <div class="profile-section">
         <div class="profile-section-title">${licon('ruler')} Measurements</div>
         <div class="form-row">
@@ -2675,41 +2283,17 @@ function renderProfileModal() {
       <div class="profile-section">
         <div class="profile-section-title">${licon('user')} Gender</div>
         <div style="display:flex;gap:.3rem;flex-wrap:wrap">
-          <label class="profile-option ${g === 'male' ? 'selected' : ''}" style="flex:1;min-width:70px;justify-content:center" onclick="${selOpt.replace(/profWeightGoal/g, 'profGender')}">
-            <input type="radio" name="profGender" value="male" ${g === 'male' ? 'checked' : ''}> Male
-          </label>
-          <label class="profile-option ${g === 'female' ? 'selected' : ''}" style="flex:1;min-width:70px;justify-content:center" onclick="${selOpt.replace(/profWeightGoal/g, 'profGender')}">
-            <input type="radio" name="profGender" value="female" ${g === 'female' ? 'checked' : ''}> Female
-          </label>
-          <label class="profile-option ${g === 'nonbinary' ? 'selected' : ''}" style="flex:1;min-width:70px;justify-content:center" onclick="${selOpt.replace(/profWeightGoal/g, 'profGender')}">
-            <input type="radio" name="profGender" value="nonbinary" ${g === 'nonbinary' ? 'checked' : ''}> Non-binary
-          </label>
+          ${[['male', 'Male'], ['female', 'Female'], ['nonbinary', 'Non-binary']].map(([value, label]) =>
+    radioOption('profGender', value, label, g, { style: 'flex:1;min-width:70px;justify-content:center' })).join('')}
         </div>
       </div>
 
       <div class="profile-section">
         <div class="profile-section-title">${licon('target')} Weight Goal</div>
-        <label class="profile-option ${p.weightGoal === 'lose' ? 'selected' : ''}" onclick="${selOpt}">
-          <input type="radio" name="profWeightGoal" value="lose" ${p.weightGoal === 'lose' ? 'checked' : ''}> Lose
-          <div style="margin-left:auto;display:flex;align-items:center;gap:.3rem">
-            <input type="number" id="profWeightRate" value="${p.weightGoalRate}" step="0.1" class="profile-inline-input" onclick="event.stopPropagation()"> <span style="font-size:.68rem;color:var(--muted)">kg / wk</span>
-          </div>
-        </label>
-        <label class="profile-option ${p.weightGoal === 'maintain' ? 'selected' : ''}" onclick="${selOpt}">
-          <input type="radio" name="profWeightGoal" value="maintain" ${p.weightGoal === 'maintain' ? 'checked' : ''}> Maintain
-        </label>
-        <label class="profile-option ${p.weightGoal === 'gain' ? 'selected' : ''}" onclick="${selOpt}">
-          <input type="radio" name="profWeightGoal" value="gain" ${p.weightGoal === 'gain' ? 'checked' : ''}> Gain
-          <div style="margin-left:auto;display:flex;align-items:center;gap:.3rem">
-            <input type="number" id="profGainRate" value="${p.gainRate || 0.3}" step="0.1" class="profile-inline-input" onclick="event.stopPropagation()"> <span style="font-size:.68rem;color:var(--muted)">kg / wk</span>
-          </div>
-        </label>
-        <label class="profile-option ${p.weightGoal === 'recompose' ? 'selected' : ''}" onclick="${selOpt}">
-          <input type="radio" name="profWeightGoal" value="recompose" ${p.weightGoal === 'recompose' ? 'checked' : ''}> Recompose
-          <div style="margin-left:auto;display:flex;align-items:center;gap:.3rem">
-            <input type="number" id="profMusclePct" value="${p.recomposeMusclePct || 30}" step="1" class="profile-inline-input" onclick="event.stopPropagation()"> <span style="font-size:.68rem;color:var(--muted)">% muscle</span>
-          </div>
-        </label>
+        ${radioOption('profWeightGoal', 'lose', 'Lose', p.weightGoal, { extra: amount('profWeightRate', p.weightGoalRate, 0.1, 'kg / wk') })}
+        ${radioOption('profWeightGoal', 'maintain', 'Maintain', p.weightGoal)}
+        ${radioOption('profWeightGoal', 'gain', 'Gain', p.weightGoal, { extra: amount('profGainRate', p.gainRate || 0.3, 0.1, 'kg / wk') })}
+        ${radioOption('profWeightGoal', 'recompose', 'Recompose', p.weightGoal, { extra: amount('profMusclePct', p.recomposeMusclePct || 30, 1, '% muscle') })}
       </div>
 
       <div class="profile-section">
@@ -2723,12 +2307,12 @@ function renderProfileModal() {
       <div class="profile-section">
         <div class="profile-section-title">${licon('layout-dashboard')} Want to Track</div>
         <div style="display:flex;flex-wrap:wrap;gap:.3rem">
-          <label class="profile-chip ${p.trackNutrition ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackNut" ${p.trackNutrition ? 'checked' : ''} style="display:none"> ${licon('apple')} Nutrition</label>
-          <label class="profile-chip ${p.trackExercise ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackEx" ${p.trackExercise ? 'checked' : ''} style="display:none"> ${licon('dumbbell')} Exercise</label>
-          <label class="profile-chip ${p.trackWellness ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackWell" ${p.trackWellness ? 'checked' : ''} style="display:none"> ${licon('heart-pulse')} Wellness</label>
-          <label class="profile-chip ${p.trackSkincare ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackSkin" ${p.trackSkincare ? 'checked' : ''} style="display:none"> ${licon('sparkles')} Skincare</label>
-          <label class="profile-chip ${p.trackHaircare ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackHair" ${p.trackHaircare ? 'checked' : ''} style="display:none"> ${licon('wind')} Haircare</label>
-          <label class="profile-chip ${p.trackTrends ? 'active' : ''}" onclick="this.classList.toggle('active')"><input type="checkbox" id="profTrackTrends" ${p.trackTrends ? 'checked' : ''} style="display:none"> ${licon('trending-up')} Trends</label>
+          ${trackChip('profTrackNut', 'apple', 'Nutrition', p.trackNutrition)}
+          ${trackChip('profTrackEx', 'dumbbell', 'Exercise', p.trackExercise)}
+          ${trackChip('profTrackWell', 'heart-pulse', 'Wellness', p.trackWellness)}
+          ${trackChip('profTrackSkin', 'sparkles', 'Skincare', p.trackSkincare)}
+          ${trackChip('profTrackHair', 'wind', 'Haircare', p.trackHaircare)}
+          ${trackChip('profTrackTrends', 'trending-up', 'Trends', p.trackTrends)}
         </div>
         ${aesHtml}
       </div>
@@ -2745,8 +2329,8 @@ function renderProfileModal() {
           if (!p.calRamp || !p.calRamp.start) return '';
           const f = rampFactorFor(todayStr());
           if (f <= 1) return `<div style="font-size:.66rem;color:var(--muted);margin-top:.35rem">Ramp finished — you're at your real target.</div>`;
-          const wk = Math.floor((new Date(todayStr() + "T12:00:00") - new Date(p.calRamp.start + "T12:00:00")) / 604800000) + 1;
-          const end = new Date(p.calRamp.start + "T12:00:00"); end.setDate(end.getDate() + (p.calRamp.days || 14));
+          const wk = weeksBetween(p.calRamp.start, todayStr()) + 1;
+          const end = atNoon(addDays(p.calRamp.start, p.calRamp.days || 14));
           return `<div style="font-size:.66rem;color:var(--warn);margin-top:.35rem">Active: week ${wk} · today ${getCalTargetFor(todayStr())} kcal · ends ${end.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</div>`;
         })()}
       </div>
@@ -2760,7 +2344,7 @@ function renderProfileModal() {
             t.querySelector('.mode-knob').style.transform=m==='gamified'?'translateX(calc(100% + 2px))':'';
             t.querySelector('.mode-label-left').style.opacity=m==='vanilla'?'1':'0.45';
             t.querySelector('.mode-label-right').style.opacity=m==='gamified'?'1':'0.45';
-            if(typeof setGameMode==='function'){setGameMode(m);}
+            setGameMode(m);
           ">
             <span class="mode-label-left" style="opacity:${p.mode === 'gamified' ? '0.45' : '1'}">${licon('layout-dashboard', 13)} Vanilla</span>
             <div class="mode-knob" style="transform:${p.mode === 'gamified' ? 'translateX(calc(100% + 2px))' : ''}"></div>
@@ -2783,12 +2367,12 @@ function renderProfileModal() {
           if (!suppItems.length) return `<div style="font-size:.75rem;color:var(--muted);padding:.3rem 0">No supplements yet</div>`;
           return suppItems.map(s => `<div style="display:flex;align-items:center;gap:.4rem;padding:.3rem 0;border-bottom:1px solid var(--border)">
             <span style="font-size:.78rem;flex:1">${esc(s.name)}</span>
-            <button class="log-del" onclick="removeSupplement('${s.id}', true)">✕</button>
+            <button class="log-del" onclick="removeFromList('customSupplements','${s.id}')">✕</button>
           </div>`).join('');
         })()}
         <div class="form-row form-row-btn" style="margin-top:.5rem">
           <div class="form-field"><input type="text" id="profSuppName" placeholder="New supplement name" style="width:100%"></div>
-          <button class="btn-primary" style="height:2.4rem;white-space:nowrap" onclick="addSupplementFromProfile()">Add</button>
+          <button class="btn-primary" style="height:2.4rem;white-space:nowrap" onclick="addSupplement('profSuppName')">Add</button>
         </div>
       </div>
 
@@ -2852,20 +2436,16 @@ function nudgeCtx() {
 
 const NUDGE_DISMISS_KEY = 'HT_nudge_dismiss';
 function _nudgeDismissed() {
-  try {
-    const o = JSON.parse(localStorage.getItem(NUDGE_DISMISS_KEY) || '{}');
-    return (o.date === todayStr() && Array.isArray(o.ids)) ? o.ids : [];
-  } catch (_) { return []; }
+  const saved = readStored(NUDGE_DISMISS_KEY);
+  return saved?.date === todayStr() ? saved.ids : [];
 }
 function dismissNudge(id) {
-  const ids = _nudgeDismissed();
-  if (!ids.includes(id)) ids.push(id);
-  try { localStorage.setItem(NUDGE_DISMISS_KEY, JSON.stringify({ date: todayStr(), ids })); } catch (_) { }
+  writeStored(NUDGE_DISMISS_KEY, { date: todayStr(), ids: [..._nudgeDismissed(), id] });
   renderNudgeBar();
 }
 
 function evalNudges() {
-  if (typeof dayData === 'undefined' || !dayData || selectedDate !== todayStr()) return [];
+  if (!dayData || selectedDate !== todayStr()) return [];
   const c = nudgeCtx();
   const dismissed = new Set(_nudgeDismissed());
   return NUDGES.filter(n => !dismissed.has(n.id) && n.when(c))
@@ -2885,6 +2465,7 @@ function renderNudgeBar() {
 }
 
 function render() {
+  if (!dayData) return; // still loading
   recompute();
   const isToday = selectedDate === todayStr();
   document.getElementById("dateLabel").textContent = isToday ? "Today · " + fmtDate(selectedDate) : fmtDate(selectedDate);
@@ -2921,7 +2502,7 @@ function renderFuel() {
   const waterMl = num0(dayData.water);
   const waterPct = (waterMl / TARGETS.water) * 100;
 
-  let foodList = foods.length === 0 ? `<div class="empty-state"><div class="empty-icon">${licon('utensils', 24)}</div>No foods logged yet</div>` :
+  const foodList = foods.length === 0 ? `<div class="empty-state"><div class="empty-icon">${licon('utensils', 24)}</div>No foods logged yet</div>` :
     foods.map(f => `<div class="food-item" style="cursor:pointer" onclick="editFood('${f.id}')">
     <div class="food-icon">${licon(MEAL_ICONS[f.meal] || 'utensils', 13)}</div>
     <div class="food-info"><div class="food-name">${esc(f.name)}${f.estimated ? ' <span style="color:var(--muted);font-size:.58rem">AI</span>' : ""}</div>
@@ -2932,12 +2513,11 @@ function renderFuel() {
 
   const allSupps = getUserSupplements();
   const suppItems = getSupplementsForDay(selectedDate); // only what's due today
-  const isCustomSupp = Array.isArray((userProfile || {}).customSupplements);
   let suppList = suppItems.map(s => {
     const taken = lwwGet(dayData.supplementChecks, s.id);
     return `<div class="supp-item ${taken ? "taken" : ""}" onclick="toggleSupp('${s.id}')">
     <span class="supp-icon">${licon(s.icon || 'pill')}</span><span class="supp-name">${esc(s.name)}</span>
-    <span class="supp-freq">${esc(s.freq)}</span><span class="supp-check">${taken ? "✓" : ""}</span>${isCustomSupp ? `<button class="log-del" onclick="event.stopPropagation();removeSupplement('${s.id}')">✕</button>` : ''}
+    <span class="supp-freq">${esc(s.freq)}</span><span class="supp-check">${taken ? "✓" : ""}</span><button class="log-del" onclick="event.stopPropagation();removeFromList('customSupplements','${s.id}')">✕</button>
     </div>`;
   }).join("");
   if (!allSupps.length) {
@@ -2970,7 +2550,7 @@ function renderFuel() {
       <span style="margin-left:auto;font-size:.6rem;color:var(--muted);display:inline-flex;align-items:center;gap:.1rem;white-space:nowrap">${wkTag} ${licon('chevron-right', 11)}</span>
     </div></div>` : "";
   const rampOn = rampFactorFor(selectedDate) > 1;
-  const rampWk = rampOn ? Math.floor((new Date(selectedDate + "T12:00:00") - new Date(userProfile.calRamp.start + "T12:00:00")) / 604800000) + 1 : 0;
+  const rampWk = rampOn ? weeksBetween(userProfile.calRamp.start, selectedDate) + 1 : 0;
 
   return `
   <div class="card">
@@ -3005,8 +2585,8 @@ function renderFuel() {
   <div class="card">
     <div class="card-title">${licon('utensils')} Food Log</div>
     <div class="food-actions">
-      <button class="food-btn food-btn-primary" onclick="showModal('plan')">+ from plan</button>
-      <button class="food-btn" onclick="showModal('custom')">+ custom</button>
+      <button class="food-btn food-btn-primary" onclick="openPlanModal()">+ from plan</button>
+      <button class="food-btn" onclick="openFoodModal()">+ custom</button>
       ${selectedDate === todayStr() ? `<button class="food-btn" onclick="logHunger()" style="display:inline-flex;align-items:center;gap:.25rem">${licon('flame', 12)} I'm hungry</button>` : ''}
     </div>
     ${foodList}
@@ -3023,7 +2603,7 @@ function renderFuel() {
       <button class="btn-secondary" style="padding:.45rem .8rem;font-size:.78rem;border-radius:8px;white-space:nowrap" onclick="const v=parseInt(document.getElementById('waterInlineInput').value)||0;if(v>0){addWater(v);document.getElementById('waterInlineInput').value=''}else{toast('Enter amount')}">Add</button>
     </div>
     ${activeItems(dayData.waterLogs).length ? `<div style="margin-top:.5rem">${activeItems(dayData.waterLogs).sort((a, b) => a.ts - b.ts).map(l =>
-    `<div class="log-item"><span style="color:var(--muted)">${new Date(l.ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span><span style="font-weight:600;color:var(--accent)">+${l.ml}ml</span><button class="log-del" onclick="removeWaterLog('${l.id}')">✕</button></div>`
+    `<div class="log-item"><span style="color:var(--muted)">${fmtTime(l.ts)}</span><span style="font-weight:600;color:var(--accent)">+${l.ml}ml</span><button class="log-del" onclick="removeLog('waterLogs','${l.id}')">✕</button></div>`
   ).join("")}</div>` : ""}
   </div>
   <div class="card">
@@ -3033,7 +2613,7 @@ function renderFuel() {
       <summary style="font-size:.72rem;color:var(--accent);cursor:pointer;font-weight:600">+ Add supplement</summary>
       <div class="form-row form-row-btn" style="margin-top:.4rem">
         <div class="form-field"><label>Name</label><input type="text" id="suppNewName" placeholder="e.g. Magnesium 400mg"></div>
-        <button class="btn-primary" style="height:2.4rem" onclick="addSupplement()">Add</button>
+        <button class="btn-primary" style="height:2.4rem" onclick="addSupplement('suppNewName')">Add</button>
       </div>
     </details>
   </div>`;
@@ -3046,7 +2626,6 @@ function renderMove() {
   const warmup = getWarmupPlan()[dayNum] || [];
   const cooldown = getCooldownPlan()[dayNum] || [];
   const steps = dayData.steps || 0;
-  const burned = dayData.calBurned || 0;
   const stepLogs = activeItems(dayData.stepLogs || []).sort((a, b) => a.ts - b.ts);
   const customs = activeItems(dayData.customExercises || []).sort((a, b) => a.ts - b.ts);
 
@@ -3069,15 +2648,13 @@ function renderMove() {
   // variant that was actually done, whatever mode is selected now
   const equipMode = getEquipMode();
   const hasVariants = workout && workout.exercises.some(ex => EXERCISE_VARIANTS[ex]);
-  window._moveEx = [];
-  const equipSeg = hasVariants ? `<div class="equip-seg">${EQUIP_MODES.map(([k, lbl]) =>
+    const equipSeg = hasVariants ? `<div class="equip-seg">${EQUIP_MODES.map(([k, lbl]) =>
     `<button class="${equipMode === k ? 'on' : ''}" onclick="setEquipMode('${k}')">${lbl}</button>`).join("")}</div>` : "";
   const workoutHtml = workout ? workout.exercises.map((std, i) => {
     const doneLabel = exDoneLabel(std);
     const display = doneLabel || exVariant(std, equipMode).label;
     const done = !!doneLabel;
     const tip = exTip(display) || exTip(std);
-    window._moveEx[i] = { std, display };
     return `<div class="check-item" onclick="toggleExerciseSlot(${i})"><input type="checkbox" ${done ? "checked" : ""}><span style="${done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(display)}</span>${tip ? `<button class="ex-info" onclick="event.stopPropagation();showExTip(${i})" aria-label="How to do this exercise">${licon('info', 14)}</button>` : ''}</div>`;
   }).join("") : `<div class="empty-state"><div class="empty-icon">${licon('coffee', 24)}</div>Rest and recover</div>`;
 
@@ -3113,7 +2690,7 @@ function renderMove() {
       <div class="form-field"><label>Add Steps</label><input type="number" id="stepsInput" placeholder="e.g. 3000"></div>
       <button class="btn-primary" style="height:2.4rem" onclick="addStepEntry()">Add</button>
     </div>
-    ${stepLogs.map(l => `<div class="log-item"><span>+${l.steps} steps</span><span style="color:var(--muted);font-size:.65rem">${new Date(l.ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span><button class="log-del" onclick="removeStepLog('${l.id}')">✕</button></div>`).join("")}
+    ${stepLogs.map(l => `<div class="log-item"><span>+${l.steps} steps</span><span style="color:var(--muted);font-size:.65rem">${fmtTime(l.ts)}</span><button class="log-del" onclick="removeLog('stepLogs','${l.id}')">✕</button></div>`).join("")}
   </div>
   <div class="card">
     <details class="move-section" data-key="warmup" ${so('warmup') ? 'open' : ''} ontoggle="${sToggle}">
@@ -3149,7 +2726,7 @@ function renderMove() {
       <div class="form-field" style="flex:1"><label>kcal</label><input type="number" id="cxKcal" placeholder="opt"></div>
       <button class="btn-primary" style="height:2.4rem" onclick="addCustomExercise()">Add</button>
     </div>
-    ${customs.map(x => `<div class="log-item"><span>${esc(x.text)} <span style="color:var(--muted)">(${x.kcal || 0} kcal)</span></span><button class="log-del" onclick="removeCustomExercise('${x.id}')">✕</button></div>`).join("")}
+    ${customs.map(x => `<div class="log-item"><span>${esc(x.text)} <span style="color:var(--muted)">(${x.kcal || 0} kcal)</span></span><button class="log-del" onclick="removeLog('customExercises','${x.id}')">✕</button></div>`).join("")}
   </div>`;
 }
 
@@ -3262,8 +2839,6 @@ function renderCare() {
   const scDone = scReq.length > 0 && scReq.every(t => lwwGet(dayData.skincareChecks, t.id));
   const hcTasks = getUserHaircare(dow(selectedDate));
   const hcDone = hcTasks.length > 0 && hcTasks.every(t => lwwGet(dayData.haircareChecks, t.id));
-  const isCustomSc = Array.isArray((userProfile || {}).customSkincare);
-  const isCustomHc = Array.isArray((userProfile || {}).customHaircare);
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   return `
@@ -3271,7 +2846,7 @@ function renderCare() {
     <div class="card-title">${licon('droplets')} Skincare <span class="card-title-status" style="color:var(--success)">${scDone ? licon('check-circle', 14) : ""}</span></div>
     ${scTasks.length ? scTasks.map(t => {
     const on = lwwGet(dayData.skincareChecks, t.id);
-    return `<label class="check-item" style="position:relative"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleCheck('skincareChecks','${t.id}')"><span>${esc(t.label)}${t.req === false ? ' <span class="opt-tag">(optional)</span>' : ""}${t.freq && t.freq !== 'daily' ? ` <span class="opt-tag">(${esc(t.freq)})</span>` : ""}</span>${isCustomSc ? `<button class="log-del" style="position:absolute;right:0;top:50%;transform:translateY(-50%)" onclick="event.preventDefault();event.stopPropagation();removeSkincareTask('${t.id}')">✕</button>` : ''}</label>`;
+    return `<label class="check-item" style="position:relative;padding-right:1.6rem"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleCheck('skincareChecks','${t.id}')"><span>${esc(t.label)}${t.req === false ? ' <span class="opt-tag">(optional)</span>' : ""}${t.freq && t.freq !== 'daily' ? ` <span class="opt-tag">(${esc(t.freq)})</span>` : ""}</span><button class="log-del" style="position:absolute;right:0;top:50%;transform:translateY(-50%)" onclick="event.preventDefault();event.stopPropagation();removeFromList('customSkincare','${t.id}')">✕</button></label>`;
   }).join("") : `<div class="empty-state"><div class="empty-icon">${licon('sparkles', 24)}</div>No skincare steps yet — add yours below</div>`}
     <details style="margin-top:.5rem">
       <summary style="font-size:.72rem;color:var(--accent);cursor:pointer;font-weight:600">+ Add step</summary>
@@ -3291,8 +2866,8 @@ function renderCare() {
     <div class="card-title">${licon('wind')} Haircare <span class="card-title-status" style="color:var(--success)">${hcDone ? licon('check-circle', 14) : ""}</span></div>
     ${hcTasks.length ? hcTasks.map(t => {
     const on = lwwGet(dayData.haircareChecks, t.id);
-    return `<label class="check-item" style="position:relative"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleCheck('haircareChecks','${t.id}')"><span>${esc(t.label)}${t.days && t.days.length && t.days.length < 7 ? ` <span class="opt-tag">(${t.days.map(d => dayNames[d]).join(', ')})</span>` : ''}</span>${isCustomHc ? `<button class="log-del" style="position:absolute;right:0;top:50%;transform:translateY(-50%)" onclick="event.preventDefault();event.stopPropagation();removeHaircareTask('${t.id}')">✕</button>` : ''}</label>`;
-  }).join("") : `<div class="empty-state"><div class="empty-icon">${licon('wind', 24)}</div>${isCustomHc ? 'No haircare steps for today — add yours below' : 'No haircare tasks for today'}</div>`}
+    return `<label class="check-item" style="position:relative;padding-right:1.6rem"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleCheck('haircareChecks','${t.id}')"><span>${esc(t.label)}${t.days && t.days.length && t.days.length < 7 ? ` <span class="opt-tag">(${t.days.map(d => dayNames[d]).join(', ')})</span>` : ''}</span><button class="log-del" style="position:absolute;right:0;top:50%;transform:translateY(-50%)" onclick="event.preventDefault();event.stopPropagation();removeFromList('customHaircare','${t.id}')">✕</button></label>`;
+  }).join("") : `<div class="empty-state"><div class="empty-icon">${licon('wind', 24)}</div>No haircare steps for today — add yours below</div>`}
     <details style="margin-top:.5rem">
       <summary style="font-size:.72rem;color:var(--accent);cursor:pointer;font-weight:600">+ Add step</summary>
       <div style="margin-top:.4rem">
@@ -3303,9 +2878,8 @@ function renderCare() {
           <div class="form-field" style="flex:3"><label>Days (blank = every day)</label>
             <div style="display:flex;gap:.2rem;flex-wrap:wrap">${[0, 1, 2, 3, 4, 5, 6].map(d => `<label style="display:flex;align-items:center;gap:.15rem;font-size:.68rem;cursor:pointer"><input type="checkbox" class="hcDayCb" value="${d}" style="accent-color:var(--accent);width:14px;height:14px">${dayNames[d]}</label>`).join('')}</div>
           </div>
-          <button class="btn-primary" style="height:2.4rem;align-self:flex-end" onclick="document.getElementById('hcNewDays').value=[...document.querySelectorAll('.hcDayCb:checked')].map(c=>c.value).join(',');addHaircareTask()">Add</button>
+          <button class="btn-primary" style="height:2.4rem;align-self:flex-end" onclick="addHaircareTask()">Add</button>
         </div>
-        <input type="hidden" id="hcNewDays" value="">
       </div>
     </details>
   </div>
@@ -3317,7 +2891,7 @@ function renderCare() {
       <button class="food-btn" onclick="openEventsModal()">Events</button>
     </div>
     <div class="chat-messages" id="chatMessages">
-      ${(dayData.chatHistory || []).map(msg => { const stripped = (msg.text || '').replace(/\*\*(.*?)\*\*/gs, '$1').replace(/\*(.*?)\*/gs, '$1').replace(/_(.*?)_/gs, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^[-*]\s+/gm, ''); return `<div class="chat-msg ${msg.role}">${esc(stripped)}</div>`; }).join("")}
+      ${renderChat()}
     </div>
     <div class="chat-input-row" style="position:relative;display:flex;align-items:center;gap:.3rem">
       <button class="icon-btn" style="position:absolute;left:8px;background:none;border:none;padding:0;font-size:1.1rem;color:var(--muted)" onclick="document.getElementById('chatPhotoInput').click()">${licon('camera')}</button>
@@ -3340,15 +2914,18 @@ function renderCare() {
   </div>`;
 }
 
-// ── Portion parsing helper ────────────────────────────────────────
-function parsePortionToG(portionStr, fallbackG) {
-  const s = portionStr.toLowerCase().trim();
-  const unitMap = { g: 1, gram: 1, grams: 1, kg: 1000, ml: 1, milliliter: 1, millilitre: 1, l: 1000, liter: 1, litre: 1, tsp: 5, teaspoon: 5, tbsp: 15, tablespoon: 15, cup: 240, cups: 240, oz: 28.3, lb: 453.6, scoop: 30, scoops: 30 };
-  const m = s.match(/^([\d.\/]+)\s*([a-z]+)?/);
-  if (!m) return fallbackG || 0;
-  const num = m[1].includes('/') ? parseFloat(m[1].split('/')[0]) / parseFloat(m[1].split('/')[1]) : parseFloat(m[1]);
-  const unit = (m[2] || 'g').toLowerCase();
-  return num * (unitMap[unit] || 1);
+// ── Amounts: "200g", "1/2 cup", "2 scoops chicken" ────────────────
+const UNIT_GRAMS = {
+  g: 1, gm: 1, gram: 1, kg: 1000, ml: 1, milliliter: 1, millilitre: 1, l: 1000, liter: 1000, litre: 1000,
+  tsp: 5, teaspoon: 5, tbsp: 15, tablespoon: 15, cup: 240, oz: 28.3, lb: 453.6, scoop: 30
+};
+// { count, grams, rest }: grams is NaN for a unit it doesn't know, which
+// may be the first word of a name ("2 eggs"). Null without a leading number.
+function parseAmount(text) {
+  const m = text.toLowerCase().trim().match(/^(\d*\.?\d+)(?:\s*\/\s*(\d+))?\s*([a-z]+)?\s*(.*)$/);
+  if (!m) return null;
+  const count = m[1] / (m[2] || 1), unit = m[3] || 'g';
+  return { count, grams: count * (UNIT_GRAMS[unit] ?? UNIT_GRAMS[unit.replace(/s$/, '')]), unit, rest: m[4] };
 }
 
 // ── Embedded ingredient nutrition database (per 100g unless noted) ─
@@ -3472,151 +3049,52 @@ function lookupIngredientDB(name) {
   return null;
 }
 
-// Parse a single ingredient line: "200g chicken breast" → {name, amountG}
+// "200g chicken breast" → { name, amountG }
 function parseIngredientLine(line) {
-  const unitMap = { g: 1, gram: 1, grams: 1, kg: 1000, ml: 1, milliliter: 1, millilitre: 1, l: 1000, liter: 1, litre: 1, tsp: 5, teaspoon: 5, tbsp: 15, tablespoon: 15, cup: 240, cups: 240, oz: 28.3, lb: 453.6, scoop: 30, scoops: 30 };
-  const m = line.trim().match(/^([\d.\/]+)\s*([a-zA-Z]+)?\s+(.+)/);
-  if (!m) return { name: line.trim().toLowerCase(), amountG: 100 };
-  const num = m[1].includes('/') ? parseFloat(m[1].split('/')[0]) / parseFloat(m[1].split('/')[1]) : parseFloat(m[1]);
-  const unit = (m[2] || 'g').toLowerCase();
-  const name = m[3].trim().toLowerCase();
-  const toG = unitMap[unit];
-  if (toG === undefined) {
-    // Piece/unit — use serveG from DB or default 100
-    const db = lookupIngredientDB(name);
-    return { name, amountG: num * (db?.serveG || 100) };
-  }
-  return { name, amountG: num * toG };
+  const amount = parseAmount(line);
+  if (!amount || !(amount.rest || Number.isNaN(amount.grams))) return { name: line.trim().toLowerCase(), amountG: 100 };
+  const { count, grams, unit, rest } = amount;
+  if (grams >= 0) return { name: rest, amountG: grams };
+  // Pieces: "2 eggs", "1 large banana"
+  const name = `${unit} ${rest}`.trim();
+  return { name, amountG: count * (lookupIngredientDB(name)?.serveG || 100) };
 }
 
-// Estimate nutrition for ingredient list using DB + LLM fallback
+// Totals from the table above; the AI only fills in what isn't there.
 async function estimateFromIngredients(lines, dishName) {
-  const sysBase = `{"fiber": number, "micros": { "vitamin_a_ug": number, "vitamin_d_ug": number, "vitamin_k": number, "vitamin_b6": number, "vitamin_b12": number, "vitamin_c_mg": number, "calcium_mg": number, "iron_mg": number, "magnesium_mg": number, "sodium_mg": number, "potassium_mg": number, "zinc_mg": number }}`;
-  const sysFull = `{"name": string, "cal": number, "protein": number, "carbs": number, "fat": number, ` + sysBase.slice(1);
-  const parsed = lines.map(parseIngredientLine);
-  const found = [], unknown = [];
-  parsed.forEach(p => {
-    const db = lookupIngredientDB(p.name);
-    if (db) found.push({ ...p, db });
-    else unknown.push(p);
-  });
+  const items = lines.map(parseIngredientLine).map(it => ({ ...it, db: lookupIngredientDB(it.name) }));
+  const known = items.filter(it => it.db), unknown = items.filter(it => !it.db);
+  const parts = known.map(it => [it.db, it.amountG]);
 
-  // Totals from DB
-  let tot = { cal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
-  found.forEach(({ db, amountG }) => {
-    const f = amountG / 100;
-    tot.cal += (db.cal || 0) * f;
-    tot.protein += (db.protein || 0) * f;
-    tot.carbs += (db.carbs || 0) * f;
-    tot.fat += (db.fat || 0) * f;
-    tot.fiber += (db.fiber || 0) * f;
-  });
-
-  // LLM for unknowns (batch call)
-  let llmMacros = { cal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
-  if (unknown.length > 0) {
-    const unknownList = unknown.map(u => `${u.amountG}g ${u.name}`).join(', ');
-    try {
-      const llmRes = await fetchLLM(
-        `Estimate the combined total nutrition for these ingredients: ${unknownList}`,
-        `You are a nutrition estimator. Reply ONLY with JSON: {"cal":number,"protein":number,"carbs":number,"fat":number,"fiber":number}`,
-        'groq', 'llama-3.3-70b-versatile'
-      );
-      llmMacros = llmRes || llmMacros;
-    } catch (_) { }
+  if (unknown.length) {
+    const est = await fetchLLM(`Estimate the combined total nutrition for these ingredients: ${unknown.map(u => `${u.amountG}g ${u.name}`).join(', ')}`,
+      `You are a nutrition estimator. Reply ONLY with JSON: {${MACROS_JSON}}`);
+    parts.push([est, 100]); // already a total, not per 100 g
   }
-
-  tot.cal = Math.round(tot.cal + (llmMacros.cal || 0));
-  tot.protein = Math.round((tot.protein + (llmMacros.protein || 0)) * 10) / 10;
-  tot.carbs = Math.round((tot.carbs + (llmMacros.carbs || 0)) * 10) / 10;
-  tot.fat = Math.round((tot.fat + (llmMacros.fat || 0)) * 10) / 10;
-  tot.fiber = Math.round((tot.fiber + (llmMacros.fiber || 0)) * 10) / 10;
-
-  // Micros via LLM
-  let micros = {};
-  try {
-    const mRes = await fetchLLM(
-      `Dish: ${dishName || 'Recipe'}, ingredients: ${lines.join(', ')}. Total: ${tot.cal}kcal P:${tot.protein}g`,
-      `Estimate micronutrients. Reply ONLY with JSON: ${sysBase}`,
-      'groq', 'llama-3.3-70b-versatile'
-    );
-    micros = mRes?.micros || {};
-  } catch (_) { }
-
-  return { ...tot, micros, _dbHits: found.length, _llmItems: unknown.length };
+  const macros = macrosOf(sumPer100g(parts));
+  const est = await estimateMicros(`${dishName || 'Recipe'}, ingredients: ${lines.join(', ')}`, macros).catch(() => null);
+  const note = [known.length && `${known.length} from the table`, unknown.length && `${unknown.length} by AI`].filter(Boolean).join(', ');
+  return { ...macros, micros: est?.micros || {}, note };
 }
 
-// LLM Fetch Utility using Numo Cloud Function Proxy
-async function fetchLLM(prompt, system, provider = 'groq', model = 'llama-3.3-70b-versatile', isJson = true, retry = true) {
-  const url = 'https://us-central1-numo-3984a.cloudfunctions.net/healtheeLLM';
+/* ─── AI calls ─── */
+const TEXT_MODEL = 'llama-3.3-70b-versatile', SMALL_MODEL = 'llama-3.1-8b-instant';
 
-  const body = { prompt, system, provider, model, isJson };
-
+// Falls back to a smaller model when the usual one is missing, busy or over its limit.
+async function fetchLLM(prompt, system, isJson = true) {
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`API Error: ${res.status} - ${err}`);
-    }
-
-    const data = await res.json();
-    const content = data.content;
-
-    if (isJson) {
-      try {
-        return JSON.parse(content);
-      } catch (e) {
-        console.error('Failed to parse LLM JSON:', content);
-        throw new Error('LLM did not return valid JSON');
-      }
-    }
-    return content;
+    return await requestLLM({ prompt, system, model: TEXT_MODEL, isJson });
   } catch (e) {
-    // Fall back to a smaller Groq model on availability errors (model not found, 503, 429, etc.)
-    const msg = e.message || '';
-    const isAvailabilityError = retry && provider === 'groq' && model !== 'llama-3.1-8b-instant' && (
-      msg.includes('model_not_found') || msg.includes('does not exist') ||
-      msg.includes('503') || msg.includes('502') || msg.includes('429') || msg.includes('404') ||
-      msg.includes('not_found_error') || msg.includes('overloaded') ||
-      msg.includes('unavailable') || msg.includes('capacity')
-    );
-    if (isAvailabilityError) {
-      console.warn('Primary Groq model unavailable, falling back to llama-3.1-8b-instant:', msg);
-      return await fetchLLM(prompt, system, 'groq', 'llama-3.1-8b-instant', isJson, false);
-    }
-    throw e;
+    const unavailable = [404, 429, 502, 503].includes(e.status)
+      || /model_not_found|does not exist|not_found_error|overloaded|unavailable|capacity/.test(e.message);
+    if (!unavailable) throw e;
+    console.warn(`${TEXT_MODEL} unavailable, using ${SMALL_MODEL}:`, e.message);
+    return requestLLM({ prompt, system, model: SMALL_MODEL, isJson });
   }
 }
-
-// LLM Vision Fetch Utility — all providers routed through cloud function (keys stored as secrets)
-async function fetchVisionLLM(prompt, system, base64Image, provider = 'groq', model = 'meta-llama/llama-4-scout-17b-16e-instruct', isJson = true) {
-  const res = await fetch('https://us-central1-numo-3984a.cloudfunctions.net/healtheeLLM', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, system, base64Image, provider, model, isJson })
-  });
-  if (!res.ok) { const err = await res.text(); throw new Error(`API Error: ${res.status} - ${err}`); }
-  const content = (await res.json()).content;
-
-  if (isJson) {
-    try {
-      const fenceMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/i);
-      const candidate = fenceMatch ? fenceMatch[1].trim() : content.trim();
-      const objMatch = candidate.match(/\{[\s\S]*\}/);
-      return JSON.parse(objMatch ? objMatch[0] : candidate);
-    } catch (e) {
-      console.error('Failed to parse Vision LLM JSON:', content);
-      throw new Error('LLM did not return valid JSON: ' + content.slice(0, 120));
-    }
-  }
-  return content;
+function fetchVisionLLM(prompt, system, image, isJson = true) {
+  return requestLLM({ prompt, system, model: VISION_MODEL, image, isJson });
 }
-
 
 /* ─── STATS TAB ─── */
 let statsWeek = 'this'; // 'this' or 'last'
@@ -3633,35 +3111,21 @@ function getBMR(weight, bodyFat) {
   return 1323;
 }
 
-function getWeekRange(which) {
-  const now = new Date();
-  const dayOfWeek = now.getDay(); // 0=Sun
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now); monday.setDate(now.getDate() + mondayOffset);
-  if (which === 'last') monday.setDate(monday.getDate() - 7);
-  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
-  const dates = [];
-  for (let d = new Date(monday); d <= sunday && d <= now; d.setDate(d.getDate() + 1)) {
-    dates.push(localDateStr(d));
-  }
-  return dates;
+function meanOf(values, digits = 1) {
+  const known = values.filter(v => v);
+  return known.length ? +(known.reduce((a, b) => a + b, 0) / known.length).toFixed(digits) : null;
 }
 
 async function loadStats() {
   const content = document.getElementById("tabContent");
   content.innerHTML = `<div class="empty-state"><div class="dot-pulse"><span></span><span></span><span></span></div><p style="margin-top:.5rem">Loading trends...</p></div>`;
   try {
-    // Fetch up to 90 days of data
-    const end = new Date(); const start = new Date(); start.setDate(start.getDate() - 90);
-    const startKey = localDateStr(start); const endKey = localDateStr(end);
-    const snap = await db.collection("users").doc(currentUser.uid).collection("days")
-      .where(firebase.firestore.FieldPath.documentId(), ">=", startKey)
-      .where(firebase.firestore.FieldPath.documentId(), "<=", endKey).get();
-    const allDaysMap = {};
-    snap.docs.forEach(doc => { allDaysMap[doc.id] = { ...emptyDay(), ...doc.data() }; });
+    const today = todayStr();
+    const allDaysMap = await loadDays(addDays(today, -90), today);
+    if (currentTab !== 'stats') return; // another tab was opened meanwhile
 
     // Opportunistically fill the weekly-budget cache — the data is already here
-    try { weekDatesOf(todayStr()).forEach(dk => { if (allDaysMap[dk] && dk !== selectedDate) _wkPut(dk, computeTotals(allDaysMap[dk]).cal); }); } catch (_) { }
+    weekDatesOf(today).forEach(dk => { if (allDaysMap[dk] && dk !== selectedDate) _wkPut(dk, computeTotals(allDaysMap[dk]).cal); });
 
     const getDayData = (dk) => {
       const dd = allDaysMap[dk] || emptyDay();
@@ -3679,7 +3143,7 @@ async function loadStats() {
       const proteinLunch = Math.round(activeItems(dd.foods || []).filter(f => f.meal === 'Lunch').reduce((s, f) => s + num0(f.protein), 0));
       const hLogs = activeItems(dd.hungerLogs || []);
       return {
-        date: dk, day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(dk + "T12:00:00").getDay()],
+        date: dk, day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dow(dk)],
         cal: t.cal, protein: t.protein, fiber: t.fiber, water, sleep: num0(dd.sleep?.hours),
         weight: dd.body?.weight || null, bodyFat: dd.body?.bodyFat || null,
         waist: dd.body?.waist || null, shoulders: dd.body?.shoulders || null, hips: dd.body?.hips || null,
@@ -3694,34 +3158,21 @@ async function loadStats() {
     };
 
     // ── SECTION 1: WEEKLY REVIEW ──
-    const weekDates = getWeekRange(statsWeek);
-    const weekDays = weekDates.map(getDayData);
-    const wLen = weekDays.length || 1;
-    const wWeights = weekDays.filter(d => d.weight);
-    const avgW = wWeights.length ? Math.round(wWeights.reduce((s, d) => s + d.weight, 0) / wWeights.length * 10) / 10 : null;
-    const avgBMI = avgW ? calcBMI(avgW) : null;
-    const wBf = weekDays.filter(d => d.bodyFat);
-    const avgBf = wBf.length ? Math.round(wBf.reduce((s, d) => s + d.bodyFat, 0) / wBf.length * 10) / 10 : null;
-    const wWaist = weekDays.filter(d => d.waist);
-    const avgWaist = wWaist.length ? Math.round(wWaist.reduce((s, d) => s + d.waist, 0) / wWaist.length * 10) / 10 : null;
+    const weekDays = weekDatesOf(statsWeek === 'last' ? addDays(today, -7) : today).filter(d => d <= today).map(getDayData);
+    const wLen = weekDays.length;
     const statsGender = (userProfile || {}).gender || 'male';
-    const wSW = weekDays.filter(d => d.shoulders && d.waist);
-    const avgSW = wSW.length ? Math.round(wSW.reduce((s, d) => s + d.shoulders / d.waist, 0) / wSW.length * 100) / 100 : null;
-    const wWH = weekDays.filter(d => d.waist && d.hips);
-    const avgWH = wWH.length ? Math.round(wWH.reduce((s, d) => s + d.waist / d.hips, 0) / wWH.length * 100) / 100 : null;
-    const wSMM = weekDays.filter(d => d.skeletalMuscle);
-    const avgSMM = wSMM.length ? Math.round(wSMM.reduce((s, d) => s + d.skeletalMuscle, 0) / wSMM.length * 10) / 10 : null;
-    const wVF = weekDays.filter(d => d.visceralFat);
-    const avgVF = wVF.length ? Math.round(wVF.reduce((s, d) => s + d.visceralFat, 0) / wVF.length * 10) / 10 : null;
-    const wWater = weekDays.filter(d => d.water > 0);
-    const avgWater = wWater.length ? Math.round(wWater.reduce((s, d) => s + d.water, 0) / wWater.length) : 0;
+    const weekMean = (key, digits) => meanOf(weekDays.map(d => d[key]), digits);
+    const avgW = weekMean('weight'), avgBMI = avgW ? calcBMI(avgW) : null;
+    const avgBf = weekMean('bodyFat'), avgWaist = weekMean('waist'), avgSMM = weekMean('skeletalMuscle'), avgVF = weekMean('visceralFat');
+    const avgSW = meanOf(weekDays.map(d => d.shoulders && d.waist && d.shoulders / d.waist), 2);
+    const avgWH = meanOf(weekDays.map(d => d.waist && d.hips && d.waist / d.hips), 2);
+    const avgWater = weekMean('water', 0) || 0;
     const daysActive = weekDays.filter(d => d.exCal > 0).length;
     const daysDelight = weekDays.filter(d => d.delightCount >= 3).length;
     const so = (k) => localStorage.getItem('HT_stats_' + k) === '1';
     const sToggle = "localStorage.setItem('HT_stats_'+this.dataset.key,this.open?'1':'0')";
 
-    const weekLabel = statsWeek === 'this' ? 'This Week' : 'Last Week';
-    const weekReview = `
+      const weekReview = `
     <div class="card">
       <div class="card-title">📅 Week in Review</div>
       <div style="display:flex;gap:.3rem;margin-bottom:.6rem">
@@ -3752,16 +3203,12 @@ async function loadStats() {
     </div>`;
 
     // ── SECTION 2: PERIOD TRENDS ──
-    const pDays = [];
-    for (let i = statsPeriod - 1; i >= 0; i--) {
-      const d = new Date(); d.setDate(d.getDate() - i);
-      pDays.push(getDayData(localDateStr(d)));
-    }
+    const pDays = Array.from({ length: statsPeriod }, (_, i) => getDayData(addDays(today, i + 1 - statsPeriod)));
 
     // Net cal = intake - BMR - exercise (including NEAT)
     let currentBmr = 1323;
-    let lastW = pDays.slice().reverse().find(d => d.weight);
-    let lastBf = pDays.slice().reverse().find(d => d.bodyFat);
+    const lastW = pDays.slice().reverse().find(d => d.weight);
+    const lastBf = pDays.slice().reverse().find(d => d.bodyFat);
     if (lastW) { currentBmr = getBMR(lastW.weight, lastBf?.bodyFat || 15); }
     else { currentBmr = getBMR(parseFloat(localStorage.getItem("HT_LAST_WEIGHT")) || 57, 15); }
 
@@ -3777,7 +3224,7 @@ async function loadStats() {
     const avgDelta = aLogged.length ? Math.round(aLogged.reduce((s, d) => s + d.calDelta, 0) / aLogged.length) : 0;
     const overDays = aLogged.filter(d => d.calDelta > 0.10 * d.calTarget).length;
     let bandStreak = 0;
-    for (let i = pDays.length - 1; i >= 0; i--) { if (pDays[i].inBand) bandStreak++; else if (pDays[i].cal > 0) break; else break; }
+    while (pDays[pDays.length - 1 - bandStreak]?.inBand) bandStreak++;
     const bandStrip = `<div style="display:flex;gap:1px;margin-top:.5rem">${pDays.map(d => {
       let bg = 'var(--ring-track)';
       if (d.inBand === true) bg = 'var(--success)';
@@ -3833,9 +3280,7 @@ async function loadStats() {
     if (statsPeriod >= 30) {
       const profGender = (userProfile || {}).gender || 'male';
       const at = (userProfile || {}).aestheticTargets || {};
-      const defAt = profGender === 'female' ? { weight: 55, bodyFat: 20, waist: 68, skeletalMuscle: 22, visceralFat: 4, whRatio: 0.70 } :
-        profGender === 'nonbinary' ? { weight: 60, bodyFat: 16, waist: 72, skeletalMuscle: 25, visceralFat: 4, swRatio: 1.5, whRatio: 0.75 } :
-          { weight: 57, bodyFat: 12, waist: 72, skeletalMuscle: 28, visceralFat: 4, swRatio: 1.6 };
+      const defAt = defaultBodyTargets(profGender);
       const aesMetrics = [
         { key: 'weight', label: 'Weight', unit: 'kg', ref: at.weight || defAt.weight, color: 'var(--accent)' },
         { key: 'bodyFat', label: 'Body Fat %', unit: '%', ref: at.bodyFat || defAt.bodyFat, color: 'var(--orange)' },
@@ -3845,7 +3290,7 @@ async function loadStats() {
       ];
       let aesInner = aesMetrics.map(m => {
         const pts = pDays.filter(d => d[m.key] !== null);
-        return pts.length >= 2 ? `<div style="margin-bottom:.5rem"><div class="chart-title">${m.label} (ref: ${m.ref}${m.unit})</div>${trendLineRef(pts, m.key, m.color, m.unit, m.ref)}</div>` : '';
+        return pts.length >= 2 ? `<div style="margin-bottom:.5rem"><div class="chart-title">${m.label} (ref: ${m.ref}${m.unit})</div>${lineChart(pts, m.key, m.color, m.unit, m.ref)}</div>` : '';
       }).join('');
       // S:W ratio for men / non-binary
       if (profGender === 'male' || profGender === 'nonbinary') {
@@ -3853,7 +3298,7 @@ async function loadStats() {
         const swData = swDays.map(d => ({ ...d, swRatio: Math.round(d.shoulders / d.waist * 100) / 100 }));
         const swRef = at.swRatio || defAt.swRatio || 1.6;
         if (swData.length >= 2) {
-          aesInner += `<div style="margin-bottom:.5rem"><div class="chart-title">S:W Ratio (ref: ${swRef})</div>${trendLineRef(swData, 'swRatio', 'var(--purple)', '', swRef)}</div>`;
+          aesInner += `<div style="margin-bottom:.5rem"><div class="chart-title">S:W Ratio (ref: ${swRef})</div>${lineChart(swData, 'swRatio', 'var(--purple)', '', swRef)}</div>`;
         }
       }
       // W:H ratio for women / non-binary
@@ -3862,7 +3307,7 @@ async function loadStats() {
         const whData = whDays.map(d => ({ ...d, whRatio: Math.round(d.waist / d.hips * 100) / 100 }));
         const whRef = at.whRatio || defAt.whRatio || 0.70;
         if (whData.length >= 2) {
-          aesInner += `<div style="margin-bottom:.5rem"><div class="chart-title">W:H Ratio (ref: ${whRef})</div>${trendLineRef(whData, 'whRatio', 'var(--purple)', '', whRef)}</div>`;
+          aesInner += `<div style="margin-bottom:.5rem"><div class="chart-title">W:H Ratio (ref: ${whRef})</div>${lineChart(whData, 'whRatio', 'var(--purple)', '', whRef)}</div>`;
         }
       }
       if (aesInner) {
@@ -3987,56 +3432,43 @@ function lineChart(data, key, color, unit, refVal) {
 </svg></div>`;
 }
 
-function trendLineRef(days, key, color, unit, refVal) {
-  return lineChart(days, key, color, unit, refVal);
-}
-
 /* ═══════════════════════════════════════════════════
    AI ADVISOR
    ═══════════════════════════════════════════════════ */
-let chatImageBase64 = null;
-function handleChatPhoto(el, ctx) {
-  if (!el.files[0]) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    chatImageBase64 = e.target.result;
-    const suffix = ctx === 'popup' ? 'Popup' : '';
-    const img = document.getElementById('chatPhotoPreview' + suffix);
-    if (img) img.src = chatImageBase64;
-    const ctr = document.getElementById('chatPhotoPreviewContainer' + suffix);
-    if (ctr) ctr.style.display = 'block';
-  };
-  reader.readAsDataURL(el.files[0]);
+// The chat appears twice, in the Care tab ('care') and in the popup ('popup'),
+// with the same conversation.
+const CHAT_IDS = {
+  care: { input: 'chatInput', send: 'chatSendBtn', mic: 'careMicBtn', messages: 'chatMessages', preview: 'chatPhotoPreview', previewBox: 'chatPhotoPreviewContainer' },
+  popup: { input: 'popupChatInput', send: 'popupChatSendBtn', mic: 'popupMicBtn', messages: 'popupChatMessages', preview: 'chatPhotoPreviewPopup', previewBox: 'chatPhotoPreviewContainerPopup' }
+};
+const chatEl = (where, part) => document.getElementById(CHAT_IDS[where][part]); // null while the Care tab is closed
+
+const chatMessage = msg => `<div class="chat-msg ${msg.role === 'user' ? 'user' : 'assistant'}">${esc(plainText(msg.text))}</div>`;
+function renderChat() { return (dayData.chatHistory || []).map(chatMessage).join(''); }
+
+let chatPhoto = null;
+async function handleChatPhoto(input, where) {
+  const photo = await readPhoto(input);
+  if (!photo) return;
+  chatPhoto = photo;
+  if (!chatEl(where, 'preview')) return;
+  chatEl(where, 'preview').src = photo;
+  chatEl(where, 'previewBox').style.display = 'block';
 }
 function clearChatPhoto() {
-  chatImageBase64 = null;
-  ['chatPhotoPreviewContainer', 'chatPhotoPreviewContainerPopup'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = 'none';
-  });
-  ['chatPhotoInput', 'popupChatPhotoInput'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.value = '';
-  });
+  chatPhoto = null;
+  Object.keys(CHAT_IDS).forEach(where => { if (chatEl(where, 'previewBox')) chatEl(where, 'previewBox').style.display = 'none'; });
 }
 
-async function askAdvisor(quick, context) {
-  const ctx = context || 'care';
-  const inputId = ctx === 'popup' ? 'popupChatInput' : 'chatInput';
-  const sendBtnId = ctx === 'popup' ? 'popupChatSendBtn' : 'chatSendBtn';
-  const input = document.getElementById(inputId);
-  const query = quick || input?.value?.trim();
-  const hasImage = !!chatImageBase64;
-  if (!query && !hasImage) return;
-
-  let userMsg = query || (hasImage ? "Analyze this image." : "");
+async function askAdvisor(quick, where) {
+  const input = chatEl(where, 'input'), btn = chatEl(where, 'send');
+  const photo = chatPhoto;
+  const userMsg = quick || input?.value.trim() || (photo && "Analyze this image.");
+  if (!userMsg) return;
   appendChat("user", userMsg);
-
   if (input) input.value = "";
-  const imageToSend = chatImageBase64;
   clearChatPhoto();
-
-  const btn = document.getElementById(sendBtnId); if (btn) { btn.disabled = true; btn.textContent = "..."; }
-
-  await ensureEventsLoaded(); // no-op after first call
+  if (btn) { btn.disabled = true; btn.textContent = "..."; }
 
   const t = computeTotals(dayData); const calTarget = getCalTarget();
   const microStr = MICROS.map(m => `${m.label}: ${(t.micros[m.key] || 0).toFixed(1)}/${m.target}${m.unit}`).join(', ');
@@ -4067,13 +3499,8 @@ Do NOT output JSON. Output regular conversational text only.`;
   const prompt = `My current stats:\n${summary}\n\nMessage: ${userMsg}${foodNote}${waterNote}`;
 
   try {
-    const reply = await (hasImage
-      ? fetchVisionLLM(prompt, sys, imageToSend, 'groq', 'meta-llama/llama-4-scout-17b-16e-instruct', false)
-      : fetchLLM(prompt, sys, 'groq', 'llama-3.3-70b-versatile', false));
-    const cleanReply = reply.trim()
-      .replace(/\*\*(.*?)\*\*/gs, '$1').replace(/\*(.*?)\*/gs, '$1').replace(/_(.*?)_/gs, '$1')
-      .replace(/^#{1,6}\s+/gm, '').replace(/^[-*]\s+/gm, '');
-    appendChat("assistant", cleanReply);
+    const reply = await (photo ? fetchVisionLLM(prompt, sys, photo, false) : fetchLLM(prompt, sys, false));
+    appendChat("assistant", plainText(reply));
     // After confirming a log, briefly switch to the Fuel tab so the user can see it
     if (loggedFood || loggedWater) {
       const popupWasOpen = !document.getElementById('chatPopupOverlay').classList.contains('hidden');
@@ -4092,280 +3519,170 @@ Do NOT output JSON. Output regular conversational text only.`;
 }
 
 function appendChat(role, text) {
-  dayData.chatHistory = dayData.chatHistory || [];
-  dayData.chatHistory.push({ role, text });
-  touch(); saveDay();
-  function makeMsg() {
-    const el = document.createElement("div");
-    el.className = `chat-msg ${role}`; el.textContent = text; return el;
-  }
-  const c = document.getElementById("chatMessages");
-  if (c) { c.appendChild(makeMsg()); c.scrollTop = c.scrollHeight; }
-  const p = document.getElementById("popupChatMessages");
-  if (p) { p.appendChild(makeMsg()); p.scrollTop = p.scrollHeight; }
+  if (!dayData) return; // signed out while the answer was on its way
+  const msg = { role, text };
+  dayData.chatHistory = [...(dayData.chatHistory || []), msg];
+  saveDay();
+  Object.keys(CHAT_IDS).forEach(where => {
+    const list = chatEl(where, 'messages');
+    if (!list) return;
+    list.insertAdjacentHTML('beforeend', chatMessage(msg));
+    list.scrollTop = list.scrollHeight;
+  });
 }
 
-/* ═══════════════════════════════════════════════════
-   THEME
-   ═══════════════════════════════════════════════════ */
-function toggleTheme() {
-  if (document.body.getAttribute("data-theme") === "dark") { document.body.removeAttribute("data-theme"); localStorage.setItem("theme", "light"); }
-  else { document.body.setAttribute("data-theme", "dark"); localStorage.setItem("theme", "dark"); }
-}
-function applyTheme() {
-  const s = localStorage.getItem("theme");
-  if (s === "dark") document.body.setAttribute("data-theme", "dark");
-  else if (!s && window.matchMedia("(prefers-color-scheme:dark)").matches) document.body.setAttribute("data-theme", "dark");
-}
-applyTheme();
-
-/* ═══════════════════════════════════════════════════
-   TOAST
-   ═══════════════════════════════════════════════════ */
-function toast(msg, type = "") {
-  const el = document.getElementById("toast"); el.textContent = msg;
-  el.className = "toast" + (type ? " " + type : "");
-  requestAnimationFrame(() => el.classList.add("show"));
-  setTimeout(() => el.classList.remove("show"), 2500);
-}
-/* ═══════════════════════════════════════════════════
-   CHAT POPUP
-   ═══════════════════════════════════════════════════ */
 function openChatPopup() {
   if (!dayData) return;
-  const overlay = document.getElementById('chatPopupOverlay');
-  const container = document.getElementById('popupChatMessages');
-  container.innerHTML = (dayData.chatHistory || []).map(msg => {
-    const stripped = (msg.text || '').replace(/\*\*(.*?)\*\*/gs, '$1').replace(/\*(.*?)\*/gs, '$1')
-      .replace(/_(.*?)_/gs, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^[-*]\s+/gm, '');
-    return `<div class="chat-msg ${msg.role}">${esc(stripped)}</div>`;
-  }).join('');
-  overlay.classList.remove('hidden');
-  container.scrollTop = container.scrollHeight;
-  setTimeout(() => document.getElementById('popupChatInput')?.focus(), 150);
+  const list = chatEl('popup', 'messages');
+  list.innerHTML = renderChat();
+  document.getElementById('chatPopupOverlay').classList.remove('hidden');
+  list.scrollTop = list.scrollHeight;
+  setTimeout(() => chatEl('popup', 'input').focus(), 150);
 }
 function closeChatPopup() {
   document.getElementById('chatPopupOverlay').classList.add('hidden');
-  stopVoice();
+  if (chatVoice) chatVoice.where = null; // closed while listening: don't send it
+  stopChatVoice();
 }
-function handlePopupOverlayClick(e) {
-  if (e.target === document.getElementById('chatPopupOverlay')) closeChatPopup();
+closeOnBackdrop('chatPopupOverlay', closeChatPopup);
+
+/* ─── Speaking to the advisor: one phrase, sent as soon as it ends ─── */
+let chatVoice = null; // { where, dictation } while listening
+
+function toggleVoice(where) {
+  if (chatVoice) { stopChatVoice(); return; }
+  if (!canDictate()) { toast("Voice input not supported on this browser"); return; }
+  const mic = chatEl(where, 'mic');
+  const voice = chatVoice = { where, dictation: null };
+  voice.dictation = startDictation({
+    lang: 'en-IN',
+    once: true,
+    onStart() { mic.classList.add('recording'); toast("Listening..."); },
+    onText() { },
+    onEnd(text, error) {
+      chatVoice = null;
+      mic.classList.remove('recording');
+      if (error) toast("Voice error: " + error);
+      else if (text && voice.where) askAdvisor(text, where);
+    }
+  });
 }
+function stopChatVoice() { chatVoice?.dictation?.stop(); }
 
 /* ═══════════════════════════════════════════════════
-   VOICE RECOGNITION
+   VOICE LOG — speak, the AI sorts it, the user confirms
    ═══════════════════════════════════════════════════ */
-let _voiceRecog = null, _voiceActive = false;
+let voiceLog = null;       // the running dictation
+let voiceLogText = '';     // what is being sorted right now
+let voiceLogEntries = [];  // { group, label, detail, log() } waiting for a yes
 
-function toggleVoice(ctx) { _voiceActive ? stopVoice() : startVoice(ctx); }
+const vlogEl = part => document.getElementById('vlog' + part); // vlogMicBtn, vlogStatus, …
 
-function startVoice(ctx) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast("Voice input not supported on this browser"); return; }
-  _voiceRecog = new SR();
-  _voiceRecog.lang = 'en-IN';
-  _voiceRecog.continuous = false;
-  _voiceRecog.interimResults = false;
-  _voiceRecog.onstart = () => {
-    _voiceActive = true;
-    const id = ctx === 'popup' ? 'popupMicBtn' : 'careMicBtn';
-    document.getElementById(id)?.classList.add('recording');
-    toast("Listening...");
-  };
-  _voiceRecog.onresult = e => {
-    const transcript = e.results[0][0].transcript;
-    stopVoice();
-    askAdvisor(transcript, ctx);
-  };
-  _voiceRecog.onerror = e => { toast("Voice error: " + e.error); stopVoice(); };
-  _voiceRecog.onend = () => stopVoice();
-  _voiceRecog.start();
-}
-function stopVoice() {
-  if (_voiceRecog) { try { _voiceRecog.stop(); } catch (_) { } _voiceRecog = null; }
-  _voiceActive = false;
-  document.getElementById('popupMicBtn')?.classList.remove('recording');
-  document.getElementById('careMicBtn')?.classList.remove('recording');
+// Which part of the dialog shows: the microphone, the text box or the list to confirm.
+function showVoiceStep(step, status) {
+  vlogEl('MicArea').style.display = step === 'confirm' ? 'none' : 'flex';
+  vlogEl('Transcript').classList.toggle('show', step === 'type');
+  vlogEl('ParseBtn').classList.toggle('show', step === 'type');
+  vlogEl('ConfirmSection').classList.toggle('show', step === 'confirm');
+  if (status) vlogEl('Status').textContent = status;
 }
 
-/* ═══════════════════════════════════════════════════
-   VOICE LOG MODAL
-   ═══════════════════════════════════════════════════ */
-let _vlogRecog = null, _vlogActive = false, _vlogTranscript = '', _vlogAccum = '', _vlogUserStopped = false;
-let _vlogParsedData = null, _vlogBgProcessing = false;
-
-// Rollout date for the "record & forget" onboarding tips (tips shown for 3 days
-// after this date OR the user's signup date, whichever is later).
-const VLOG_ROLLOUT_TS = new Date('2026-04-25T00:00:00Z').getTime();
-let _voiceTipTimer = null, _voiceTipIdx = 0;
+// Tips on "record and forget", for a user's first three days.
 const VOICE_TIPS = [
   'You can close this — your log processes in the background',
   'Come back anytime to review before saving',
   'Just speak naturally — we handle the rest'
 ];
-
-function shouldShowVoiceTip() {
-  if (!currentUser) return false;
-  const signupTs = new Date(currentUser.metadata.creationTime).getTime();
-  const windowStart = Math.max(signupTs, VLOG_ROLLOUT_TS);
-  return Date.now() < windowStart + 3 * 24 * 3600 * 1000;
-}
-
+let voiceTipTimer = null;
 function startVoiceTips() {
-  if (!shouldShowVoiceTip()) return;
-  const el = document.getElementById('vlogTipBar');
-  if (!el) return;
-  _voiceTipIdx = 0;
-  function showNext() {
-    el.textContent = VOICE_TIPS[_voiceTipIdx % VOICE_TIPS.length];
-    el.classList.add('show');
-    _voiceTipIdx++;
-    _voiceTipTimer = setTimeout(() => {
-      el.classList.remove('show');
-      _voiceTipTimer = setTimeout(showNext, 1800);
+  const isNew = currentUser && Date.now() - new Date(currentUser.metadata.creationTime) < 3 * 24 * 3600 * 1000;
+  if (!isNew) return;
+  const bar = vlogEl('TipBar');
+  let next = 0;
+  (function showNext() {
+    bar.textContent = VOICE_TIPS[next++ % VOICE_TIPS.length];
+    bar.classList.add('show');
+    voiceTipTimer = setTimeout(() => {
+      bar.classList.remove('show');
+      voiceTipTimer = setTimeout(showNext, 1800);
     }, 3500);
-  }
-  showNext();
+  })();
 }
-
 function stopVoiceTips() {
-  clearTimeout(_voiceTipTimer);
-  _voiceTipTimer = null;
-  const el = document.getElementById('vlogTipBar');
-  if (el) el.classList.remove('show');
+  clearTimeout(voiceTipTimer);
+  vlogEl('TipBar').classList.remove('show');
 }
 
 function openVoiceLogModal() {
-  const overlay = document.getElementById('vlogOverlay');
-  overlay.classList.remove('hidden');
-  _vlogParsedData = null;
-  _vlogBgProcessing = false;
-  document.getElementById('vlogMicArea').style.display = 'flex';
-  document.getElementById('vlogTranscript').value = '';
-  document.getElementById('vlogTranscript').classList.remove('show');
-  document.getElementById('vlogParseBtn').classList.remove('show');
-  document.getElementById('vlogConfirmSection').classList.remove('show');
-  document.getElementById('vlogStatus').textContent = 'Tap to speak — tell me everything you want to log';
-  document.getElementById('vlogMicBtn').classList.remove('listening');
-  stopVoiceTips();
+  vlogEl('Overlay').classList.remove('hidden');
+  vlogEl('Transcript').value = '';
+  showVoiceStep('speak', voiceLogText ? 'Still processing your last log…' : 'Tap to speak — tell me everything you want to log');
 }
-
 function closeVoiceLogModal() {
-  if (_vlogBgProcessing) {
-    toast('Processing in background — tap mic again to see results when ready');
-  }
-  document.getElementById('vlogOverlay').classList.add('hidden');
-  stopVoiceLog();
-  stopVoiceTips();
+  vlogEl('Overlay').classList.add('hidden');
+  if (voiceLogText) toast('Processing in background — it opens again when ready');
+  if (!voiceLog) return;
+  voiceLog.discard = true;
+  voiceLog.dictation?.stop();
 }
 
 function toggleVoiceLog() {
-  _vlogActive ? stopVoiceLogAndProcess() : startVoiceLog();
+  if (voiceLog) { voiceLog.dictation?.stop(); return; }
+  if (!canDictate()) { toast('Voice not supported in this browser'); return; }
+  const button = vlogEl('MicBtn');
+  const log = voiceLog = { dictation: null, discard: false };
+  log.dictation = startDictation({
+    lang: 'en-IN',
+    onStart() {
+      if (!button.classList.contains('listening')) startVoiceTips();
+      button.classList.add('listening');
+      if (!vlogEl('Status').textContent.startsWith('"')) vlogEl('Status').textContent = 'Listening...';
+    },
+    onText(text) { vlogEl('Status').textContent = `"${text.length > 100 ? text.slice(0, 100) + '...' : text}"`; },
+    onEnd(text, error) {
+      voiceLog = null;
+      button.classList.remove('listening');
+      stopVoiceTips();
+      if (log.discard) return;
+      if (error) toast('Voice error: ' + error);
+      if (text) sortVoiceLog(text);
+      else showVoiceStep('type', 'Nothing heard — type below and tap Process');
+    }
+  });
 }
 
-function startVoiceLog() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast('Voice not supported in this browser'); return; }
-  if (_vlogRecog) return;
-  _vlogTranscript = '';
-  _vlogAccum = '';
-  _vlogUserStopped = false;
-  _vlogRecog = new SR();
-  _vlogRecog.lang = 'en-IN';
-  _vlogRecog.interimResults = true;
-  _vlogRecog.continuous = true;
-  _vlogRecog.maxAlternatives = 1;
-  setupVlogHandlers(_vlogRecog);
-  try { _vlogRecog.start(); }
-  catch (e) {
-    _vlogRecog = null; _vlogActive = false;
-    toast('Voice error: ' + (e.message || e));
+function parseVoiceLog() {
+  const text = vlogEl('Transcript').value.trim();
+  if (text) sortVoiceLog(text);
+  else toast('Enter or speak something to log');
+}
+
+async function sortVoiceLog(text) {
+  voiceLogText = text;
+  showVoiceStep('speak', 'Processing your log…');
+  try {
+    voiceLogEntries = voiceEntries(await askForVoiceEntries(text));
+    if (voiceLogText !== text || !dayData) return; // a newer log took over, or signed out
+    if (!voiceLogEntries.length) throw new Error('Nothing to log from that');
+    showVoiceEntries();
+    toast('Log ready — review and confirm', 'success');
+  } catch (e) {
+    if (voiceLogText !== text) return;
+    console.error('Voice log failed:', e);
+    toast(e.message, 'error');
+    // Nothing said is lost: it can be changed and sent again.
+    vlogEl('Transcript').value = text;
+    showVoiceStep('type', 'That didn\'t work — edit below and tap Process');
+  } finally {
+    if (voiceLogText === text) voiceLogText = '';
   }
 }
 
-function setupVlogHandlers(rec) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  rec.onstart = () => {
-    _vlogActive = true;
-    document.getElementById('vlogMicBtn').classList.add('listening');
-    document.getElementById('vlogStatus').textContent = 'Listening...';
-    startVoiceTips();
-  };
-  rec.onresult = e => {
-    const finals = Array.from(e.results).filter(r => r.isFinal).map(r => r[0].transcript);
-    const interims = Array.from(e.results).filter(r => !r.isFinal).map(r => r[0].transcript);
-    const session = [...finals, ...interims].join(' ').trim();
-    const combined = (_vlogAccum + ' ' + session).trim();
-    if (combined) _vlogTranscript = combined;
-    if (_vlogTranscript) {
-      const short = _vlogTranscript.length > 100 ? _vlogTranscript.substring(0, 100) + '...' : _vlogTranscript;
-      document.getElementById('vlogStatus').textContent = '"' + short + '"';
-    }
-  };
-  rec.onerror = e => {
-    if (e.error === 'no-speech' || e.error === 'audio-capture' || e.error === 'aborted') return;
-    _vlogUserStopped = true;
-    toast('Voice error: ' + e.error);
-  };
-  rec.onend = () => {
-    if (_vlogActive && !_vlogUserStopped) {
-      _vlogAccum = _vlogTranscript;
-      try {
-        _vlogRecog = new SR();
-        _vlogRecog.lang = 'en-IN';
-        _vlogRecog.interimResults = true;
-        _vlogRecog.continuous = true;
-        _vlogRecog.maxAlternatives = 1;
-        setupVlogHandlers(_vlogRecog);
-        _vlogRecog.start();
-        return;
-      } catch (_) { }
-    }
-    finalizeVlog();
-  };
-}
-
-function stopVoiceLog() {
-  _vlogUserStopped = true;
-  if (_vlogRecog) { try { _vlogRecog.stop(); } catch (_) { } _vlogRecog = null; }
-  _vlogActive = false;
-  document.getElementById('vlogMicBtn')?.classList.remove('listening');
-  stopVoiceTips();
-}
-
-function stopVoiceLogAndProcess() {
-  _vlogUserStopped = true;
-  document.getElementById('vlogMicBtn').classList.remove('listening');
-  if (_vlogRecog) { try { _vlogRecog.stop(); } catch (_) { } }
-  else finalizeVlog();
-}
-
-function finalizeVlog() {
-  _vlogActive = false;
-  _vlogRecog = null;
-  stopVoiceTips();
-  document.getElementById('vlogMicBtn').classList.remove('listening');
-  const t = (_vlogTranscript || '').trim();
-  if (!t) {
-    document.getElementById('vlogTranscript').value = '';
-    document.getElementById('vlogTranscript').classList.add('show');
-    document.getElementById('vlogParseBtn').classList.add('show');
-    document.getElementById('vlogStatus').textContent = 'Nothing heard — type below and tap Process';
-    return;
-  }
-  // Auto-parse immediately — no extra click needed
-  document.getElementById('vlogStatus').textContent = 'Processing your log…';
-  autoParseVlog(t);
-}
-
-async function _runVlogLLM(text) {
-  const suppList = getUserSupplements().map(s => s.id + ':' + s.name).join(', ');
-  const skinList = getUserSkincare().map(s => s.id + ':' + s.label).join(', ');
-  const hairList = (getUserHaircare(dow(selectedDate)) || []).map(s => s.id + ':' + s.label).join(', ');
-  const delightList = DELIGHTS.map(d => d.id + ':' + d.name).join(', ');
+function askForVoiceEntries(text) {
+  const ids = (list, key) => list.map(x => `${x.id}:${x[key]}`).join(', ');
   const sys = `You are a health logging parser. The user will describe things they want to log in their daily health tracker. Parse their input into structured categories. Return ONLY valid JSON matching this format:
 {
-  "foods": [{"name":string, "meal":string, "cal":number, "protein":number, "carbs":number, "fat":number, "fiber":number}],
+  "foods": [{"name":string, "meal":string, ${MACROS_JSON}}],
   "supplements": [string],
   "water_ml": number,
   "steps": number,
@@ -4378,332 +3695,102 @@ async function _runVlogLLM(text) {
 }
 Rules:
 - For foods: estimate realistic Indian-serving macros. Meal should be one of: Breakfast, Mid-Morning, Lunch, Afternoon, Dinner, Snack. Default meal based on IST time.
-- For supplements: match to these IDs: ${suppList}. Return matched IDs only.
-- For skincare: match to these IDs: ${skinList}. Return matched IDs only.
-- For haircare: match to these IDs: ${hairList}. Return matched IDs only.
-- For delights: match to these IDs: ${delightList}. Return matched IDs only.
+- For supplements: match to these IDs: ${ids(getUserSupplements(), 'name')}. Return matched IDs only.
+- For skincare: match to these IDs: ${ids(getUserSkincare(), 'label')}. Return matched IDs only.
+- For haircare: match to these IDs: ${ids(getUserHaircare(dow(selectedDate)), 'label')}. Return matched IDs only.
+- For delights: match to these IDs: ${ids(DELIGHTS, 'name')}. Return matched IDs only.
 - For exercises: estimate kcal burned for a ~60kg person.
 - For body metrics: weight in kg, bodyFat in %, waist/shoulders in cm.
 - Omit categories with no data (use empty arrays, null, or 0).
 - Current IST hour: ${getISTHour()}`;
-  return fetchLLM(`User said: "${text}"`, sys, 'groq', 'llama-3.3-70b-versatile', true);
+  return fetchLLM(`User said: "${text}"`, sys);
 }
 
-async function autoParseVlog(text) {
-  _vlogBgProcessing = true;
-  try {
-    const parsed = await _runVlogLLM(text);
-    _vlogParsedData = parsed;
-    _vlogBgProcessing = false;
-    const overlay = document.getElementById('vlogOverlay');
-    if (overlay.classList.contains('hidden')) {
-      // Modal was dismissed — reopen with confirmation
-      overlay.classList.remove('hidden');
-      document.getElementById('vlogMicArea').style.display = 'none';
-      document.getElementById('vlogTranscript').classList.remove('show');
-      document.getElementById('vlogParseBtn').classList.remove('show');
-    }
-    renderVlogConfirmation(parsed);
-    toast('Log ready — review and confirm', 'success');
-  } catch (e) {
-    _vlogBgProcessing = false;
-    console.error('Voice log parse failed:', e);
-    toast('Parse failed: ' + e.message, 'error');
-  }
+// The AI's answer as entries to confirm. log() changes dayData; the caller saves.
+function voiceEntries(data) {
+  const entries = [];
+  const add = (group, label, log, detail = '') => entries.push({ group, label, detail, log });
+  const addChecks = (group, ids, list, checks, key) => (ids || []).forEach(id => {
+    const item = list.find(x => x.id === id);
+    if (item) add(group, item[key], () => { dayData[checks] = lwwSet(dayData[checks], id, true); });
+  });
+
+  (data.foods || []).forEach(f => {
+    const meal = f.meal || inferMealFromTime(), macros = macrosOf(f);
+    add('Food', f.name, () => pushFood({ name: f.name, meal, ...macros, micros: {}, desc: 'Logged via voice', estimated: true }),
+      `${meal} · ${macros.cal} kcal · P:${Math.round(macros.protein)}g C:${Math.round(macros.carbs)}g F:${Math.round(macros.fat)}g`);
+  });
+  addChecks('Supplements', data.supplements, getUserSupplements(), 'supplementChecks', 'name');
+  const ml = Math.round(num0(data.water_ml));
+  if (ml) add('Water', `${ml} ml`, () => addItem('waterLogs', 'w', { ml }));
+  const steps = Math.round(num0(data.steps));
+  if (steps) add('Steps', `${steps.toLocaleString()} steps`, () => addItem('stepLogs', 'step', { steps }));
+  (data.exercises || []).forEach(({ text, kcal }) => {
+    const burned = Math.round(num0(kcal));
+    add('Exercise', text, () => addItem('customExercises', 'cx', { text, kcal: burned, isNeat: isNeatActivity(text) }), `${burned} kcal`);
+  });
+  [['weight', 'Weight', ' kg'], ['bodyFat', 'Body Fat', '%'], ['waist', 'Waist', ' cm'], ['shoulders', 'Shoulders', ' cm']].forEach(([key, name, unit]) => {
+    const value = round1(num0(data.body?.[key]));
+    if (value) add('Body Metrics', `${name}: ${value}${unit}`, () => {
+      dayData.body = { ...dayData.body, [key]: value };
+      if (key === 'weight') localStorage.setItem('HT_LAST_WEIGHT', value);
+    });
+  });
+  const hours = num0(data.sleep_hours);
+  if (hours) add('Sleep', `${hours} hours`, () => { dayData.sleep = { ...dayData.sleep, hours }; });
+  addChecks('Skincare', data.skincare, getUserSkincare(), 'skincareChecks', 'label');
+  addChecks('Haircare', data.haircare, getUserHaircare(dow(selectedDate)), 'haircareChecks', 'label');
+  addChecks('Daily Delight', data.delights, DELIGHTS, 'delightChecks', 'name');
+  return entries;
 }
 
-async function parseVoiceLog() {
-  const text = document.getElementById('vlogTranscript').value.trim();
-  if (!text) { toast('Enter or speak something to log'); return; }
-  const btn = document.getElementById('vlogParseBtn');
-  btn.disabled = true;
-  btn.textContent = 'Processing…';
-  try {
-    const parsed = await _runVlogLLM(text);
-    _vlogParsedData = parsed;
-    renderVlogConfirmation(parsed);
-    btn.textContent = 'Process';
-    btn.disabled = false;
-  } catch (e) {
-    console.error('Voice log parse failed:', e);
-    toast('Parse failed: ' + e.message, 'error');
-    btn.textContent = 'Process';
-    btn.disabled = false;
-  }
-}
-
-function renderVlogConfirmation(data) {
-  let html = '';
-  // Foods
-  if (data.foods?.length) {
-    html += `<div class="vlog-cat-label">Food</div>`;
-    data.foods.forEach((f, i) => {
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="food" data-idx="${i}">
-        <div class="vlog-item-text">${esc(f.name)}<div class="vlog-item-detail">${esc(f.meal)} · ${f.cal || 0} kcal · P:${Math.round(f.protein || 0)}g C:${Math.round(f.carbs || 0)}g F:${Math.round(f.fat || 0)}g</div></div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Supplements
-  if (data.supplements?.length) {
-    const supps = getUserSupplements();
-    html += `<div class="vlog-cat-label">Supplements</div>`;
-    data.supplements.forEach((sid, i) => {
-      const s = supps.find(x => x.id === sid);
-      if (!s) return;
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="supp" data-id="${sid}">
-        <div class="vlog-item-text">${esc(s.name)}</div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Water
-  if (data.water_ml > 0) {
-    html += `<div class="vlog-cat-label">Water</div>`;
-    html += `<div class="vlog-item">
-      <input type="checkbox" checked data-vlog="water" data-ml="${data.water_ml}">
-      <div class="vlog-item-text">${data.water_ml} ml</div>
+function showVoiceEntries() {
+  vlogEl('Overlay').classList.remove('hidden'); // it may have been closed meanwhile
+  vlogEl('ConfirmList').innerHTML = voiceLogEntries.map((entry, i) => `
+    ${entry.group === voiceLogEntries[i - 1]?.group ? '' : `<div class="vlog-cat-label">${entry.group}</div>`}
+    <div class="vlog-item">
+      <input type="checkbox" checked value="${i}">
+      <div class="vlog-item-text">${esc(entry.label)}${entry.detail ? `<div class="vlog-item-detail">${esc(entry.detail)}</div>` : ''}</div>
       <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-    </div>`;
-  }
-  // Steps
-  if (data.steps > 0) {
-    html += `<div class="vlog-cat-label">Steps</div>`;
-    html += `<div class="vlog-item">
-      <input type="checkbox" checked data-vlog="steps" data-val="${data.steps}">
-      <div class="vlog-item-text">${data.steps.toLocaleString()} steps</div>
-      <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-    </div>`;
-  }
-  // Exercises
-  if (data.exercises?.length) {
-    html += `<div class="vlog-cat-label">Exercise</div>`;
-    data.exercises.forEach((ex, i) => {
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="exercise" data-idx="${i}">
-        <div class="vlog-item-text">${esc(ex.text)}<div class="vlog-item-detail">${ex.kcal || 0} kcal</div></div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Body metrics
-  const body = data.body || {};
-  const bodyItems = [];
-  if (body.weight) bodyItems.push({ key: 'weight', label: `Weight: ${body.weight} kg` });
-  if (body.bodyFat) bodyItems.push({ key: 'bodyFat', label: `Body Fat: ${body.bodyFat}%` });
-  if (body.waist) bodyItems.push({ key: 'waist', label: `Waist: ${body.waist} cm` });
-  if (body.shoulders) bodyItems.push({ key: 'shoulders', label: `Shoulders: ${body.shoulders} cm` });
-  if (bodyItems.length) {
-    html += `<div class="vlog-cat-label">Body Metrics</div>`;
-    bodyItems.forEach(b => {
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="body" data-key="${b.key}" data-val="${body[b.key]}">
-        <div class="vlog-item-text">${b.label}</div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Sleep
-  if (data.sleep_hours > 0) {
-    html += `<div class="vlog-cat-label">Sleep</div>`;
-    html += `<div class="vlog-item">
-      <input type="checkbox" checked data-vlog="sleep" data-val="${data.sleep_hours}">
-      <div class="vlog-item-text">${data.sleep_hours} hours</div>
-      <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-    </div>`;
-  }
-  // Skincare
-  if (data.skincare?.length) {
-    const tasks = getUserSkincare();
-    html += `<div class="vlog-cat-label">Skincare</div>`;
-    data.skincare.forEach(sid => {
-      const t = tasks.find(x => x.id === sid);
-      if (!t) return;
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="skincare" data-id="${sid}">
-        <div class="vlog-item-text">${esc(t.label)}</div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Haircare
-  if (data.haircare?.length) {
-    const tasks = getUserHaircare(dow(selectedDate)) || [];
-    html += `<div class="vlog-cat-label">Haircare</div>`;
-    data.haircare.forEach(sid => {
-      const t = tasks.find(x => x.id === sid);
-      if (!t) return;
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="haircare" data-id="${sid}">
-        <div class="vlog-item-text">${esc(t.label)}</div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-  // Delights
-  if (data.delights?.length) {
-    html += `<div class="vlog-cat-label">Daily Delight</div>`;
-    data.delights.forEach(did => {
-      const d = DELIGHTS.find(x => x.id === did);
-      if (!d) return;
-      html += `<div class="vlog-item">
-        <input type="checkbox" checked data-vlog="delight" data-id="${did}">
-        <div class="vlog-item-text">${esc(d.name)}</div>
-        <button class="vlog-remove" onclick="this.closest('.vlog-item').remove()">✕</button>
-      </div>`;
-    });
-  }
-
-  if (!html) { toast('Nothing to log from that input'); return; }
-
-  document.getElementById('vlogConfirmList').innerHTML = html;
-  document.getElementById('vlogConfirmSection').classList.add('show');
-  document.getElementById('vlogMicArea').style.display = 'none';
-  document.getElementById('vlogTranscript').classList.remove('show');
-  document.getElementById('vlogParseBtn').classList.remove('show');
+    </div>`).join('');
+  showVoiceStep('confirm');
 }
 
 function confirmVoiceLog() {
-  if (!_vlogParsedData) return;
-  const data = _vlogParsedData;
-  const container = document.getElementById('vlogConfirmList');
-  let loggedCount = 0;
-
-  // Foods
-  container.querySelectorAll('input[data-vlog="food"]:checked').forEach(cb => {
-    const idx = parseInt(cb.dataset.idx);
-    const f = data.foods[idx];
-    if (f) {
-      addFood({ name: f.name, meal: f.meal || inferMealFromTime(), cal: Math.round(f.cal || 0), protein: Math.round((f.protein || 0) * 10) / 10, carbs: Math.round((f.carbs || 0) * 10) / 10, fat: Math.round((f.fat || 0) * 10) / 10, fiber: Math.round((f.fiber || 0) * 10) / 10, micros: {}, desc: 'Logged via voice', estimated: true });
-      loggedCount++;
-    }
-  });
-  // Supplements
-  container.querySelectorAll('input[data-vlog="supp"]:checked').forEach(cb => {
-    const sid = cb.dataset.id;
-    if (!lwwGet(dayData.supplementChecks, sid)) {
-      dayData.supplementChecks = lwwSet(dayData.supplementChecks, sid, true);
-      loggedCount++;
-    }
-  });
-  // Water
-  container.querySelectorAll('input[data-vlog="water"]:checked').forEach(cb => {
-    const ml = parseInt(cb.dataset.ml) || 0;
-    if (ml > 0) { addWater(ml); loggedCount++; }
-  });
-  // Steps
-  container.querySelectorAll('input[data-vlog="steps"]:checked').forEach(cb => {
-    const steps = parseInt(cb.dataset.val) || 0;
-    if (steps > 0) {
-      dayData.stepLogs = [...(dayData.stepLogs || []), { id: genId('step'), steps, ts: Date.now(), deletedAt: '' }];
-      loggedCount++;
-    }
-  });
-  // Exercises
-  container.querySelectorAll('input[data-vlog="exercise"]:checked').forEach(cb => {
-    const idx = parseInt(cb.dataset.idx);
-    const ex = data.exercises[idx];
-    if (ex) {
-      const isNeat = /walk|step|clean|chore/i.test(ex.text);
-      dayData.customExercises = [...(dayData.customExercises || []), { id: genId('cx'), text: ex.text, kcal: ex.kcal || 0, isNeat, ts: Date.now(), deletedAt: '' }];
-      loggedCount++;
-    }
-  });
-  // Body metrics
-  container.querySelectorAll('input[data-vlog="body"]:checked').forEach(cb => {
-    const key = cb.dataset.key;
-    const val = parseFloat(cb.dataset.val);
-    if (key && isFinite(val) && val > 0) {
-      dayData.body = dayData.body || {};
-      dayData.body[key] = Math.round(val * 10) / 10;
-      if (key === 'weight') localStorage.setItem('HT_LAST_WEIGHT', val);
-      loggedCount++;
-    }
-  });
-  // Sleep
-  container.querySelectorAll('input[data-vlog="sleep"]:checked').forEach(cb => {
-    const hrs = parseFloat(cb.dataset.val);
-    if (hrs > 0) {
-      dayData.sleep = dayData.sleep || {};
-      dayData.sleep.hours = hrs;
-      loggedCount++;
-    }
-  });
-  // Skincare
-  container.querySelectorAll('input[data-vlog="skincare"]:checked').forEach(cb => {
-    const sid = cb.dataset.id;
-    if (!lwwGet(dayData.skincareChecks, sid)) {
-      dayData.skincareChecks = lwwSet(dayData.skincareChecks, sid, true);
-      loggedCount++;
-    }
-  });
-  // Haircare
-  container.querySelectorAll('input[data-vlog="haircare"]:checked').forEach(cb => {
-    const sid = cb.dataset.id;
-    if (!lwwGet(dayData.haircareChecks, sid)) {
-      dayData.haircareChecks = lwwSet(dayData.haircareChecks, sid, true);
-      loggedCount++;
-    }
-  });
-  // Delights
-  container.querySelectorAll('input[data-vlog="delight"]:checked').forEach(cb => {
-    const did = cb.dataset.id;
-    if (!lwwGet(dayData.delightChecks, did)) {
-      dayData.delightChecks = lwwSet(dayData.delightChecks, did, true);
-      loggedCount++;
-    }
-  });
-
-  touch(); saveDay(); render();
+  const chosen = Array.from(vlogEl('ConfirmList').querySelectorAll('input:checked'), box => voiceLogEntries[box.value]);
+  chosen.forEach(entry => entry.log());
   closeVoiceLogModal();
-  toast(`Logged ${loggedCount} item${loggedCount !== 1 ? 's' : ''}`, 'success');
-  _vlogParsedData = null;
+  if (chosen.length) commitDay();
+  toast(`Logged ${chosen.length} item${chosen.length !== 1 ? 's' : ''}`, 'success');
 }
 
 /* ═══════════════════════════════════════════════════
-   FOOD INTENT DETECTION
+   FOOD AND WATER MENTIONED IN THE CHAT
    ═══════════════════════════════════════════════════ */
 // Returns the logged food name if food was added, otherwise null.
 async function checkAndLogFoodIntent(userMsg) {
   if (!/\b(ate|had|eaten|consumed|drank|drinking|having|just ate|just had)\b/i.test(userMsg)) return null;
   const mealGuess = inferMealFromTime();
-  const extractSys = `You are a food intake extractor. The user said they ate something. Extract the food and estimate macros for a standard Indian serving size. Reply ONLY with valid JSON: {"food":{"name":string,"meal":"${mealGuess}","cal":number,"protein":number,"carbs":number,"fat":number,"fiber":number}} or {"food":null} if no specific food is mentioned.`;
   try {
-    const raw = await fetchLLM(`User message: "${userMsg}"`, extractSys, 'groq', 'llama-3.3-70b-versatile', true);
-    if (!raw?.food?.name) return null;
-    const f = raw.food;
-    addFood({
-      name: f.name, meal: f.meal || mealGuess,
-      cal: Math.round(f.cal || 0),
-      protein: Math.round((f.protein || 0) * 10) / 10,
-      carbs: Math.round((f.carbs || 0) * 10) / 10,
-      fat: Math.round((f.fat || 0) * 10) / 10,
-      fiber: Math.round((f.fiber || 0) * 10) / 10,
-      micros: {}, desc: 'Added via chat', estimated: true
-    });
-    return f.name; // tell the advisor what was logged
+    const { food } = await fetchLLM(`User message: "${userMsg}"`, `You are a food intake extractor. The user said they ate something. Extract the food and estimate macros for a standard Indian serving size. Reply ONLY with valid JSON: {"food":{"name":string,"meal":"${mealGuess}",${MACROS_JSON}}} or {"food":null} if no specific food is mentioned.`);
+    if (!food?.name) return null;
+    addFood({ name: food.name, meal: food.meal || mealGuess, ...macrosOf(food), micros: {}, desc: 'Added via chat', estimated: true });
+    return food.name;
   } catch (e) { console.warn('Food intent extraction failed:', e.message); return null; }
 }
 
 async function checkAndLogWaterIntent(userMsg) {
   if (!/\b(water|drink|drank|drunk|hydrat|glass(?:es)?|bottle|litre|liter|ml)\b/i.test(userMsg)) return null;
-  const extractSys = `You are a water intake extractor. The user may have mentioned drinking water. Extract the amount in ml. Reply ONLY with valid JSON: {"ml":number} or {"ml":null} if no water amount is mentioned. Conversions: 1 glass = 250ml, 1 bottle = 750ml, 1 litre/liter = 1000ml, 1 cup = 200ml.`;
   try {
-    const raw = await fetchLLM(`User message: "${userMsg}"`, extractSys, 'groq', 'llama-3.3-70b-versatile', true);
-    if (!raw?.ml) return null;
-    addWater(Math.round(raw.ml));
-    return Math.round(raw.ml);
+    const { ml } = await fetchLLM(`User message: "${userMsg}"`, `You are a water intake extractor. The user may have mentioned drinking water. Extract the amount in ml. Reply ONLY with valid JSON: {"ml":number} or {"ml":null} if no water amount is mentioned. Conversions: 1 glass = 250ml, 1 bottle = 750ml, 1 litre/liter = 1000ml, 1 cup = 200ml.`);
+    if (!num0(ml)) return null;
+    addWater(Math.round(ml));
+    return Math.round(ml);
   } catch (e) { console.warn('Water intent extraction failed:', e.message); return null; }
 }
 
-function getISTHourFloat() {
-  const now = new Date();
-  const istMs = now.getTime() + (now.getTimezoneOffset() * 60000) + (5.5 * 3600000);
-  const ist = new Date(istMs);
-  return ist.getHours() + ist.getMinutes() / 60;
-}
+// Clock hour in India (UTC+5:30), whatever the device's time zone.
+function getISTHourFloat() { return (Date.now() / 3600000 + 5.5) % 24; }
 function getISTHour() { return Math.floor(getISTHourFloat()); }
 
 function inferMealFromTime() {
@@ -4719,233 +3806,143 @@ function inferMealFromTime() {
 }
 
 /* ═══════════════════════════════════════════════════
-   FLOAT PILL — buttons use inline onclick handlers
-   ═══════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════
    EVENTS
    ═══════════════════════════════════════════════════ */
-let eventImages = []; // base64 strings staged for analysis
+let eventPhotos = []; // photos waiting to be read
 
-async function loadEvents() {
-  try {
-    const doc = await db.collection("users").doc(currentUser.uid).get();
-    eventsData = doc.exists && Array.isArray(doc.data().events) ? doc.data().events : [];
-    if (scrubExpiredEvents()) await saveEvents(); // persist scrubbed list immediately
-  } catch (e) { eventsData = []; }
-}
-async function saveEvents() {
-  try { await db.collection("users").doc(currentUser.uid).set({ events: eventsData }, { merge: true }); }
-  catch (e) { console.error('Events save failed', e); }
-}
-// Remove events whose end date (or start date for single-day events) is before today.
-// Returns true if any events were removed.
-function scrubExpiredEvents() {
-  const today = todayStr(); // YYYY-MM-DD
-  const before = eventsData.length;
-  eventsData = eventsData.filter(e => {
-    const check = e.endDate || e.startDate;
-    if (!check) return true; // no parseable date → keep to avoid accidental deletion
-    return check >= today;
-  });
-  return eventsData.length < before;
+function saveEvents() { saveUser({ events: eventsData }); }
+
+// Drops events that ended before today. One without a date stays.
+function dropPastEvents() {
+  const today = todayStr(), before = eventsData.length;
+  eventsData = eventsData.filter(e => !(e.endDate || e.startDate) || (e.endDate || e.startDate) >= today);
+  if (eventsData.length < before) saveEvents();
 }
 
-let eventsLoaded = false;
-async function ensureEventsLoaded() {
-  if (!eventsLoaded) {
-    try { await loadEvents(); eventsLoaded = true; } catch (_) { }
-  }
-}
 function openEventsModal() {
-  eventImages = [];
-  const savedNote = eventsData.length > 0
-    ? `<p style="font-size:.72rem;color:var(--muted);margin:.4rem 0 .6rem">${eventsData.length} event(s) already saved — new photos add to existing list.</p>`
-    : '';
-  document.getElementById('modalContainer').innerHTML = `
-    <div class="modal-overlay" id="eventsModal" onclick="if(event.target===this)closeEventsModal()">
-      <div class="modal">
-        <div class="modal-head">
-          <div class="modal-title">Plan My Weekend</div>
-          <button class="modal-close" onclick="closeEventsModal()">✕</button>
-        </div>
-        <div class="modal-body">
-          <p style="font-size:.78rem;color:var(--muted);margin-bottom:.7rem">Add photos of event posters and tickets/invites to get a weekend plan with booking reminders</p>
-          ${savedNote}
-          <div id="eventPhotoPreviews" style="display:flex;flex-wrap:wrap;gap:.4rem;min-height:48px;margin-bottom:.8rem"></div>
-          <input type="file" id="eventPhotoInput" accept="image/*" multiple style="display:none" onchange="addEventPhotos(this)">
-          <div style="display:flex;gap:.5rem">
-            <button class="btn-secondary" style="flex:1" onclick="document.getElementById('eventPhotoInput').click()">Add images</button>
-            <button class="btn-primary" id="analyseEventsBtn" style="flex:2" onclick="analyseEvents()">Plan weekend</button>
-          </div>
-        </div>
-      </div>
-    </div>`;
+  eventPhotos = [];
+  openModal('Plan My Weekend', `
+    <p style="font-size:.78rem;color:var(--muted);margin-bottom:.7rem">Add photos of event posters and tickets/invites to get a weekend plan with booking reminders</p>
+    ${eventsData.length ? `<p style="font-size:.72rem;color:var(--muted);margin:.4rem 0 .6rem">${eventsData.length} event(s) already saved — new photos add to existing list.</p>` : ''}
+    <div id="eventPhotoPreviews" style="display:flex;flex-wrap:wrap;gap:.4rem;min-height:48px;margin-bottom:.8rem"></div>
+    <input type="file" id="eventPhotoInput" accept="image/*" multiple style="display:none" onchange="addEventPhotos(this)">
+    <div style="display:flex;gap:.5rem">
+      <button class="btn-secondary" style="flex:1" onclick="document.getElementById('eventPhotoInput').click()">Add images</button>
+      <button class="btn-primary" id="analyseEventsBtn" style="flex:2" onclick="analyseEvents()">Plan weekend</button>
+    </div>`);
 }
-function closeEventsModal() {
-  document.getElementById('modalContainer').innerHTML = '';
-}
-function addEventPhotos(el) {
-  Array.from(el.files).forEach(file => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      eventImages.push(e.target.result);
-      const prev = document.getElementById('eventPhotoPreviews');
-      if (prev) {
-        const img = document.createElement('img');
-        img.src = e.target.result;
-        img.style.cssText = 'width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--border)';
-        prev.appendChild(img);
-      }
-    };
-    reader.readAsDataURL(file);
-  });
-  el.value = '';
-}
-async function analyseEvents() {
-  if (eventImages.length === 0) { toast("Add at least one photo first"); return; }
-  const btn = document.getElementById('analyseEventsBtn');
-  const setStatus = t => { if (btn) btn.textContent = t; };
-  if (btn) btn.disabled = true;
-  const strip = s => (s || '').replace(/\*\*(.*?)\*\*/gs, '$1').replace(/\*(.*?)\*/gs, '$1').replace(/_(.*?)_/gs, '$1').replace(/^[-*]\s+/gm, '').trim();
 
-  // Step 1: Extract basic event info from each photo
-  const found = []; // [{event, img}]
-  for (let i = 0; i < eventImages.length; i++) {
-    setStatus(`Reading photo ${i + 1} of ${eventImages.length}...`);
-    try {
-      const basic = await fetchVisionLLM(
-        'What event is shown in this image? Extract the basic details.',
-        `Today is ${todayStr()}. Extract event info from a poster or invite. Reply ONLY with valid JSON:
+async function addEventPhotos(input) {
+  const files = [...input.files];
+  input.value = '';
+  for (const file of files) {
+    try { eventPhotos.push(await shrinkPhoto(file, 1600)); } catch (e) { toast(e.message, 'error'); }
+  }
+  const previews = document.getElementById('eventPhotoPreviews');
+  if (previews) previews.innerHTML = eventPhotos.map(src =>
+    `<img src="${src}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">`).join('');
+}
+
+// The event on a poster or ticket, with its booking details. Null if there is none.
+async function readEvent(photo) {
+  const event = await fetchVisionLLM('What event is shown in this image? Extract the basic details.',
+    `Today is ${todayStr()}. Extract event info from a poster or invite. Reply ONLY with valid JSON:
 {"name":string,"date":string,"time":string,"location":string,"duration":string,"description":string,"startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD"}
 - startDate/endDate in YYYY-MM-DD (use current year if not shown; single-day event: endDate=startDate)
-- If no event found, return {"name":null}`,
-        eventImages[i], 'groq', 'meta-llama/llama-4-scout-17b-16e-instruct', true
-      );
-      if (basic?.name) {
-        found.push({ event: { ...basic, bookingRequired: false, bookingInfo: '', links: '', id: genId('evt'), addedAt: new Date().toISOString() }, img: eventImages[i] });
-      }
-    } catch (e) {
-      console.error('Step 1 failed for photo', i + 1, e);
-      if (btn) { btn.disabled = false; btn.textContent = 'Plan Weekend'; }
-      toast('Error reading photo ' + (i + 1) + ': ' + (e.message || 'unknown'));
-      return;
-    }
-  }
-
-  if (found.length === 0) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Plan Weekend'; }
-    appendChat('assistant', 'No events found in the photos. Try clearer images of event posters or invites.');
-    closeEventsModal();
-    if (currentTab !== 'care') openChatPopup();
-    return;
-  }
-
-  // Step 2: Check booking requirements for each event photo
-  for (let i = 0; i < found.length; i++) {
-    setStatus(`Checking booking info ${i + 1} of ${found.length}...`);
-    try {
-      const booking = await fetchVisionLLM(
-        'Look specifically for booking, registration, or ticketing information in this image.',
-        `Scan this image for: registration links, booking URLs, QR codes, RSVP instructions, ticket info, entry fees, "limited seats", "register now", "book now". Reply ONLY with valid JSON:
+- If no event found, return {"name":null}`, photo);
+  if (!event?.name) return null;
+  let booking = null;
+  try {
+    booking = await fetchVisionLLM('Look specifically for booking, registration, or ticketing information in this image.',
+      `Scan this image for: registration links, booking URLs, QR codes, RSVP instructions, ticket info, entry fees, "limited seats", "register now", "book now". Reply ONLY with valid JSON:
 {"bookingRequired":boolean,"bookingInfo":string,"links":string}
 - bookingRequired: true if ANY booking/registration step is needed
 - bookingInfo: specific instructions or fee amount (empty string if none)
-- links: any URL, QR reference, or @handle visible (empty string if none)`,
-        found[i].img, 'groq', 'meta-llama/llama-4-scout-17b-16e-instruct', true
-      );
-      if (booking) {
-        found[i].event.bookingRequired = booking.bookingRequired || false;
-        found[i].event.bookingInfo = booking.bookingInfo || '';
-        found[i].event.links = booking.links || '';
-      }
-    } catch (e) { console.warn('Booking check failed for event', i + 1, e); }
-  }
+- links: any URL, QR reference, or @handle visible (empty string if none)`, photo);
+  } catch (e) { console.warn('Booking check failed for', event.name, e); }
+  return {
+    ...event, id: genId('evt'), addedAt: new Date().toISOString(),
+    bookingRequired: !!booking?.bookingRequired, bookingInfo: booking?.bookingInfo || '', links: booking?.links || ''
+  };
+}
 
-  // Save to Firestore
-  setStatus('Saving events...');
-  const newEvents = found.map(f => f.event);
-  eventsData = [...eventsData, ...newEvents];
-  await saveEvents();
-  closeEventsModal();
+async function analyseEvents() {
+  if (!eventPhotos.length) { toast("Add at least one photo first"); return; }
+  const btn = document.getElementById('analyseEventsBtn');
+  btn.disabled = true;
 
-  // Show event table in chat
-  const rows = newEvents.map((e, i) => {
-    const bk = e.bookingRequired ? ` (book in advance${e.bookingInfo ? ': ' + e.bookingInfo : ''})` : '';
-    return `${i + 1}. ${e.name} | ${e.date || '?'} ${e.time || ''} | ${e.location || '?'}${bk}`;
-  }).join('\n');
-  appendChat('assistant', `Found ${newEvents.length} event(s):\n${rows}`);
-
-  // Step 3: Weekend plan
-  setStatus('Planning weekend...');
+  const found = [];
   try {
-    const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
-    const planReply = await fetchLLM(
-      `Today is ${today}. Events: ${JSON.stringify(newEvents.map(e => ({ name: e.name, date: e.date, time: e.time, location: e.location })))}. Suggest a brief weekend plan in 2-3 sentences.`,
-      'You are HealThee Mate. Plain text only, no markdown, no bullet points. Max 100 words.', 'groq', 'llama-3.3-70b-versatile', false
-    );
-    appendChat('assistant', strip(planReply));
-  } catch (e) { console.warn('Weekend plan failed:', e); }
-
-  // Step 4: Booking reminders (only if needed)
-  const bookingEvents = newEvents.filter(e => e.bookingRequired);
-  if (bookingEvents.length > 0) {
-    setStatus('Writing booking reminders...');
-    try {
-      const remReply = await fetchLLM(
-        `These events need advance booking: ${JSON.stringify(bookingEvents.map(e => ({ name: e.name, date: e.date, bookingInfo: e.bookingInfo, links: e.links })))}. Write a short, urgent reminder for each. Plain text only, max 80 words total.`,
-        'You are HealThee Mate. Plain text only, no markdown. Be direct and actionable.', 'groq', 'llama-3.3-70b-versatile', false
-      );
-      appendChat('assistant', 'Booking reminders: ' + strip(remReply));
-    } catch (e) { console.warn('Booking reminders failed:', e); }
+    for (const [i, photo] of eventPhotos.entries()) {
+      btn.textContent = `Reading photo ${i + 1} of ${eventPhotos.length}...`;
+      const event = await readEvent(photo);
+      if (event) found.push(event);
+    }
+  } catch (e) {
+    console.error('Event photo failed', e);
+    toast('Error reading photo: ' + e.message, 'error');
+    btn.disabled = false;
+    btn.textContent = 'Plan weekend';
+    return;
   }
 
-  if (btn) { btn.disabled = false; btn.textContent = 'Plan Weekend'; }
+  if (btn.isConnected) closeModal();
+  if (found.length) {
+    eventsData = [...eventsData, ...found];
+    saveEvents();
+    const rows = found.map((e, i) => `${i + 1}. ${e.name} | ${e.date || '?'} ${e.time || ''} | ${e.location || '?'}${e.bookingRequired ? ` (book in advance${e.bookingInfo ? ': ' + e.bookingInfo : ''})` : ''}`);
+    appendChat('assistant', `Found ${found.length} event(s):\n${rows.join('\n')}`);
+  } else {
+    appendChat('assistant', 'No events found in the photos. Try clearer images of event posters or invites.');
+  }
   if (currentTab !== 'care') openChatPopup();
+  if (!found.length) return;
+
+  const say = async (prompt, system, before = '') => {
+    try { appendChat('assistant', before + plainText(await fetchLLM(prompt, system, false))); } catch (e) { console.warn('Event advice failed:', e); }
+  };
+  const list = (events, ...keys) => JSON.stringify(events.map(e => Object.fromEntries(keys.map(k => [k, e[k]]))));
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
+  await say(`Today is ${today}. Events: ${list(found, 'name', 'date', 'time', 'location')}. Suggest a brief weekend plan in 2-3 sentences.`,
+    'You are HealThee Mate. Plain text only, no markdown, no bullet points. Max 100 words.');
+  const toBook = found.filter(e => e.bookingRequired);
+  if (toBook.length) {
+    await say(`These events need advance booking: ${list(toBook, 'name', 'date', 'bookingInfo', 'links')}. Write a short, urgent reminder for each. Plain text only, max 80 words total.`,
+      'You are HealThee Mate. Plain text only, no markdown. Be direct and actionable.', 'Booking reminders: ');
+  }
 }
 
 /* ═══════════════════════════════════════════════════
    NOTIFICATIONS / REMINDERS ENGINE
    ═══════════════════════════════════════════════════ */
 
-const NTF_DEFAULT_IDS = ['ntf_water', 'ntf_breakfast', 'ntf_lunch', 'ntf_dinner', 'ntf_exercise', 'ntf_sleep', 'ntf_guardrail'];
+const reminder = r => ({ enabled: true, lastFiredTs: 0, snoozedUntilTs: 0, ...r });
+const everyMin = (id, label, icon, intervalMin) => reminder({ id, label, icon, type: 'interval', intervalMin });
+const atTime = (id, label, icon, timeHH, timeMM) => reminder({ id, label, icon, type: 'time', timeHH, timeMM });
+const NTF_DEFAULTS = [
+  everyMin('ntf_water', 'Drink Water', 'droplets', 90),
+  atTime('ntf_breakfast', 'Prep Breakfast', 'utensils', 7, 30),
+  atTime('ntf_lunch', 'Prep Lunch', 'utensils', 12, 0),
+  atTime('ntf_dinner', 'Prep Dinner', 'utensils', 18, 30),
+  atTime('ntf_exercise', 'Time to Exercise', 'dumbbell', 17, 30),
+  atTime('ntf_sleep', 'Wind Down', 'moon', 22, 0),
+  atTime('ntf_guardrail', 'Evening Check-in', 'shield-check', 21, 0)
+];
 
-function _ntfDefaults() {
-  return {
-    enabled: false,
-    permissionAsked: false,
-    reminders: [
-      { id: 'ntf_water', label: 'Drink Water', icon: 'droplets', type: 'interval', intervalMin: 90, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_breakfast', label: 'Prep Breakfast', icon: 'utensils', type: 'time', timeHH: 7, timeMM: 30, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_lunch', label: 'Prep Lunch', icon: 'utensils', type: 'time', timeHH: 12, timeMM: 0, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_dinner', label: 'Prep Dinner', icon: 'utensils', type: 'time', timeHH: 18, timeMM: 30, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_exercise', label: 'Time to Exercise', icon: 'dumbbell', type: 'time', timeHH: 17, timeMM: 30, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_sleep', label: 'Wind Down', icon: 'moon', type: 'time', timeHH: 22, timeMM: 0, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 },
-      { id: 'ntf_guardrail', label: 'Evening Check-in', icon: 'shield-check', type: 'time', timeHH: 21, timeMM: 0, enabled: true, lastFiredTs: 0, snoozedUntilTs: 0 }
-    ]
-  };
-}
-
+// The saved settings, plus any default reminder added since they were saved.
+// Nothing fires until the user turns the master switch on.
 function _ntfLoad() {
-  let cfg = null;
-  try { cfg = JSON.parse(localStorage.getItem('HT_notifs') || 'null'); } catch (_) { }
-  if (!cfg) return _ntfDefaults();
-  // Migration: append any new default reminders existing users don't have yet.
-  // Master cfg.enabled gate still applies, so nothing fires without opt-in.
-  cfg.reminders = Array.isArray(cfg.reminders) ? cfg.reminders : [];
-  const have = new Set(cfg.reminders.map(r => r.id));
-  _ntfDefaults().reminders.forEach(d => { if (!have.has(d.id)) cfg.reminders.push({ ...d }); });
-  return cfg;
+  const cfg = readStored('HT_notifs') || { enabled: false };
+  const saved = Array.isArray(cfg.reminders) ? cfg.reminders : [];
+  const missing = NTF_DEFAULTS.filter(d => !saved.some(r => r.id === d.id));
+  return { ...cfg, reminders: [...saved, ...missing.map(d => ({ ...d }))] };
 }
-
-function _ntfSave(cfg) {
-  try { localStorage.setItem('HT_notifs', JSON.stringify(cfg)); } catch (_) { }
-}
+function _ntfSave(cfg) { writeStored('HT_notifs', cfg); }
 
 // Live data snapshot for nudge bodies. Reminders always describe TODAY;
 // dayData may hold a different date, in which case we stay generic.
 function _ntfLiveSnapshot() {
-  if (typeof dayData === 'undefined' || !dayData || !selectedDate || selectedDate !== todayStr()) return null;
+  if (!dayData || selectedDate !== todayStr()) return null;
   const t = computeTotals(dayData), target = getCalTargetFor(selectedDate);
   return {
     cal: t.cal, target, remaining: target - t.cal,
@@ -4977,10 +3974,9 @@ function _ntfBodyText(r) {
     const live = _ntfLiveSnapshot();
     if (live && NTF_BODY_RESOLVERS[r.id]) { const s = NTF_BODY_RESOLVERS[r.id](live); if (s) return s; }
   } catch (_) { /* never block a notification on a data error */ }
-  if (r.type === 'interval') return 'Every ' + (r.intervalMin || 90) + ' minutes';
-  const p = n => String(n).padStart(2, '0');
-  return 'Scheduled at ' + p(r.timeHH) + ':' + p(r.timeMM);
+  return r.type === 'interval' ? `Every ${r.intervalMin} minutes` : `Scheduled at ${hhmm(r)}`;
 }
+const hhmm = r => `${String(r.timeHH).padStart(2, '0')}:${String(r.timeMM).padStart(2, '0')}`;
 
 function _ntfUpdateBellBadge() {
   const cfg = _ntfLoad();
@@ -5004,226 +4000,139 @@ function _ntfFire(r) {
   }
 }
 
+function _ntfIsDue(r, now) {
+  if (!r.enabled || now < r.snoozedUntilTs) return false;
+  if (r.type === 'interval') return now - r.lastFiredTs >= r.intervalMin * 60000;
+  // Within five minutes of its time, once a day.
+  const at = new Date(now), late = at.getHours() * 60 + at.getMinutes() - (r.timeHH * 60 + r.timeMM);
+  return late >= 0 && late < 5 && localYmd(new Date(r.lastFiredTs)) !== localYmd(at);
+}
+
 function _ntfCheck() {
   const cfg = _ntfLoad();
-  if (!cfg.enabled) return;
-
-  const now = Date.now();
-  const d = new Date();
-  const nowHH = d.getHours();
-  const nowMM = d.getMinutes();
-
-  cfg.reminders.forEach(function (r) {
-    if (!r.enabled) return;
-    if (r.snoozedUntilTs && now < r.snoozedUntilTs) return;
-
-    let shouldFire = false;
-
-    if (r.type === 'interval') {
-      const elapsed = now - (r.lastFiredTs || 0);
-      if (elapsed >= (r.intervalMin || 90) * 60000) shouldFire = true;
-    } else if (r.type === 'time') {
-      const firedToday = r.lastFiredTs
-        ? new Date(r.lastFiredTs).toDateString() === d.toDateString()
-        : false;
-      const withinWindow = (nowMM - (r.timeMM || 0) >= 0) && (nowMM - (r.timeMM || 0) <= 4);
-      if (!firedToday && nowHH === r.timeHH && withinWindow) shouldFire = true;
-    }
-
-    if (shouldFire) {
-      _ntfFire(r);
-      r.lastFiredTs = now;
-      r.snoozedUntilTs = 0;
-    }
-  });
-
+  if (!currentUser || !cfg.enabled) return;
+  const now = Date.now(), due = cfg.reminders.filter(r => _ntfIsDue(r, now));
+  if (!due.length) return;
+  due.forEach(r => { _ntfFire(r); r.lastFiredTs = now; r.snoozedUntilTs = 0; });
   _ntfSave(cfg);
 }
-
-async function _ntfRequestPermission() {
-  if (!('Notification' in window)) return 'unsupported';
-  if (Notification.permission === 'granted') return 'granted';
-  if (Notification.permission === 'denied') return 'denied';
-  const result = await Notification.requestPermission();
-  return result;
-}
-
-function initNotifications() {
-  _ntfUpdateBellBadge();
-  if (window._ntfIntervalId) clearInterval(window._ntfIntervalId);
-  window._ntfIntervalId = setInterval(_ntfCheck, 60000);
-  _ntfCheck();
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') _ntfCheck();
-  });
-}
+setInterval(_ntfCheck, 60000);
 
 // ── Modal ──────────────────────────────────────────
 
-function _renderNotifModal(cfg) {
-  const masterOn = cfg.enabled;
-
-  const remRows = cfg.reminders.map(function (r) {
-    const isDefault = NTF_DEFAULT_IDS.includes(r.id);
-    const timeVal = r.type === 'time'
-      ? String(r.timeHH ?? 0).padStart(2, '0') + ':' + String(r.timeMM ?? 0).padStart(2, '0')
-      : '';
-    const control = r.type === 'interval'
-      ? '<input class="ntf-input-sm" type="number" id="ntfInterval_' + r.id + '" min="15" max="480" step="15" value="' + (r.intervalMin || 90) + '"><span class="ntf-input-label">&nbsp;min</span>'
-      : '<input class="ntf-input-sm" type="time" id="ntfTime_' + r.id + '" value="' + timeVal + '">';
-    const delBtn = isDefault ? '' : '<button class="ntf-delete-btn" onclick="_ntfRemoveRow(\'' + r.id + '\')" title="Remove">✕</button>';
-    return '<div class="ntf-row" id="ntfRow_' + r.id + '">'
-      + '<input type="checkbox" id="ntfEn_' + r.id + '"' + (r.enabled ? ' checked' : '') + '>'
-      + '<label class="ntf-row-label" for="ntfEn_' + r.id + '">'
-      + licon(r.icon || 'bell', 13) + ' ' + esc(r.label)
-      + '</label>'
-      + control
-      + delBtn
-      + '</div>';
-  }).join('');
-
-  return '<div class="modal-overlay" onclick="if(event.target===this)closeNotifModal()">'
-    + '<div class="modal">'
-    + '<div class="modal-head">'
-    + '<div class="modal-title">' + licon('bell', 14) + ' Reminders</div>'
-    + '<button class="modal-close" onclick="closeNotifModal()">✕</button>'
-    + '</div>'
-    + '<div class="modal-body">'
-    + '<div class="ntf-master-row">'
-    + '<span>Enable Reminders</span>'
-    + '<label style="display:flex;align-items:center;gap:.4rem;cursor:pointer">'
-    + '<input type="checkbox" id="ntfMasterToggle"' + (masterOn ? ' checked' : '') + ' style="accent-color:var(--accent);width:16px;height:16px">'
-    + '</label>'
-    + '</div>'
-    + '<div style="font-size:.7rem;color:var(--muted);margin-bottom:.7rem">Notifications fire even when this tab is in the background.</div>'
-    + '<div id="ntfReminderList">' + remRows + '</div>'
-    + '<div style="margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--border)">'
-    + '<div style="font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem">' + licon('plus', 12) + ' Add Custom</div>'
-    + '<div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">'
-    + '<input class="ntf-input-sm wide" id="ntfCustomLabel" placeholder="Label" style="text-align:left">'
-    + '<select id="ntfCustomType" class="ntf-input-sm" style="width:auto" onchange="_ntfCustomTypeChange()">'
-    + '<option value="time">At time</option>'
-    + '<option value="interval">Every N min</option>'
-    + '</select>'
-    + '<span id="ntfCustomTimeWrap"><input class="ntf-input-sm" type="time" id="ntfCustomTime" value="08:00"></span>'
-    + '<span id="ntfCustomIntervalWrap" style="display:none"><input class="ntf-input-sm" type="number" id="ntfCustomInterval" min="15" max="480" step="15" value="60"><span class="ntf-input-label">&nbsp;min</span></span>'
-    + '<button class="food-btn" style="padding:.3rem .65rem;font-size:.72rem" onclick="_ntfAddCustomRow()">Add</button>'
-    + '</div>'
-    + '</div>'
-    + '<div style="margin-top:1rem">'
-    + '<button class="btn-primary" style="width:100%" onclick="saveNotifSettings()">Save</button>'
-    + '</div>'
-    + '</div>'
-    + '</div>'
-    + '</div>';
-}
-
 function openNotifModal() {
   const cfg = _ntfLoad();
-  document.getElementById('modalContainer').innerHTML = _renderNotifModal(cfg);
-  document.getElementById('modalContainer').style.display = 'flex';
-  refreshIcons();
+  const minutes = (id, value) => `<input class="ntf-input-sm" type="number" id="${id}" min="15" max="480" step="15" value="${value}"><span class="ntf-input-label">&nbsp;min</span>`;
+  const row = r => `<div class="ntf-row" id="ntfRow_${r.id}">
+      <input type="checkbox" id="ntfEn_${r.id}" ${r.enabled ? 'checked' : ''}>
+      <label class="ntf-row-label" for="ntfEn_${r.id}">${licon(r.icon, 13)} ${esc(r.label)}</label>
+      ${r.type === 'interval' ? minutes('ntfInterval_' + r.id, r.intervalMin) : `<input class="ntf-input-sm" type="time" id="ntfTime_${r.id}" value="${hhmm(r)}">`}
+      ${NTF_DEFAULTS.some(d => d.id === r.id) ? '' : `<button class="ntf-delete-btn" onclick="_ntfRemoveRow('${r.id}')" title="Remove">✕</button>`}
+    </div>`;
+  openModal(`${licon('bell', 14)} Reminders`, `
+    <div class="ntf-master-row">
+      <span>Enable Reminders</span>
+      <label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" id="ntfMasterToggle" ${cfg.enabled ? 'checked' : ''} style="accent-color:var(--accent);width:16px;height:16px"></label>
+    </div>
+    <div style="font-size:.7rem;color:var(--muted);margin-bottom:.7rem">Notifications fire even when this tab is in the background.</div>
+    <div id="ntfReminderList">${cfg.reminders.map(row).join('')}</div>
+    <div style="margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--border)">
+      <div style="font-size:.7rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem">${licon('plus', 12)} Add Custom</div>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">
+        <input class="ntf-input-sm wide" id="ntfCustomLabel" placeholder="Label" style="text-align:left">
+        <select id="ntfCustomType" class="ntf-input-sm" style="width:auto" onchange="_ntfCustomTypeChange(this.value)">
+          <option value="time">At time</option>
+          <option value="interval">Every N min</option>
+        </select>
+        <span id="ntfCustomTimeWrap"><input class="ntf-input-sm" type="time" id="ntfCustomTime" value="08:00"></span>
+        <span id="ntfCustomIntervalWrap" style="display:none">${minutes('ntfCustomInterval', 60)}</span>
+        <button class="food-btn" style="padding:.3rem .65rem;font-size:.72rem" onclick="_ntfAddCustomRow()">Add</button>
+      </div>
+    </div>
+    <div style="margin-top:1rem"><button class="btn-primary" style="width:100%" onclick="saveNotifSettings()">Save</button></div>`);
 }
 
-function closeNotifModal() {
-  document.getElementById('modalContainer').innerHTML = '';
-  document.getElementById('modalContainer').style.display = 'none';
+// Asks for permission if it was never given or refused. Null when reminders can
+// be shown, else what stands in the way.
+async function _ntfBlocked() {
+  if (!('Notification' in window)) return 'Notifications not supported in this browser';
+  if (Notification.permission === 'denied') return 'Notifications blocked — enable them in browser settings';
+  if (Notification.permission === 'granted' || await Notification.requestPermission() === 'granted') return null;
+  return 'Enable notifications in browser settings to use reminders';
+}
+
+// The form as it stands, added rows and edits included.
+function _ntfReadForm() {
+  const cfg = _ntfLoad();
+  cfg.enabled = document.getElementById('ntfMasterToggle').checked;
+  cfg.reminders.forEach(r => {
+    const turnedOn = !r.enabled;
+    r.enabled = document.getElementById('ntfEn_' + r.id).checked;
+    if (r.type === 'interval') {
+      const v = parseInt(document.getElementById('ntfInterval_' + r.id).value);
+      if (v >= 15 && v <= 480) r.intervalMin = v;
+      if (turnedOn && r.enabled && !r.lastFiredTs) r.lastFiredTs = Date.now(); // not at once
+    } else {
+      const time = document.getElementById('ntfTime_' + r.id).value;
+      if (!time || time === hhmm(r)) return;
+      [r.timeHH, r.timeMM] = time.split(':').map(Number);
+      r.lastFiredTs = 0; // the new time may still come today
+    }
+  });
+  return cfg;
 }
 
 async function saveNotifSettings() {
-  const cfg = _ntfLoad();
-  const masterEl = document.getElementById('ntfMasterToggle');
-  const turningOn = masterEl && masterEl.checked && !cfg.enabled;
-  cfg.enabled = masterEl ? masterEl.checked : cfg.enabled;
-
-  cfg.reminders.forEach(function (r) {
-    const enEl = document.getElementById('ntfEn_' + r.id);
-    if (!enEl) return;
-    const wasOff = !r.enabled;
-    r.enabled = enEl.checked;
-    if (r.type === 'interval') {
-      const v = parseInt((document.getElementById('ntfInterval_' + r.id) || {}).value);
-      if (v >= 15 && v <= 480) r.intervalMin = v;
-      // Don't fire immediately when first enabled
-      if (wasOff && r.enabled && r.lastFiredTs === 0) r.lastFiredTs = Date.now();
-    } else {
-      const t = ((document.getElementById('ntfTime_' + r.id) || {}).value) || '';
-      if (t && t.includes(':')) {
-        const parts = t.split(':').map(Number);
-        r.timeHH = parts[0]; r.timeMM = parts[1];
-        r.lastFiredTs = 0; // reset so edited time fires correctly
-      }
-    }
-  });
-
-  // Request permission if turning master switch on for first time
-  if (cfg.enabled) {
-    if (!('Notification' in window)) {
-      toast('Notifications not supported in this browser', 'warn');
-      cfg.enabled = false;
-    } else if (Notification.permission === 'denied') {
-      toast('Notifications blocked — enable them in browser settings', 'warn');
-      cfg.enabled = false;
-    } else if (Notification.permission === 'default') {
-      const result = await _ntfRequestPermission();
-      if (result !== 'granted') {
-        toast('Enable notifications in browser settings to use reminders', 'warn');
-        cfg.enabled = false;
-      }
-    }
-  }
-
+  const cfg = _ntfReadForm();
+  const blocked = cfg.enabled ? await _ntfBlocked() : null;
+  if (blocked) cfg.enabled = false;
   _ntfSave(cfg);
   _ntfUpdateBellBadge();
-  closeNotifModal();
-  if (cfg.enabled) {
-    toast('Reminders on', 'success');
-  } else {
-    toast('Reminder settings saved');
-  }
+  closeModal();
+  if (blocked) toast(blocked, 'warn');
+  else if (cfg.enabled) toast('Reminders on', 'success');
+  else toast('Reminder settings saved');
 }
 
-function _ntfCustomTypeChange() {
-  const t = (document.getElementById('ntfCustomType') || {}).value;
-  const tw = document.getElementById('ntfCustomTimeWrap');
-  const iw = document.getElementById('ntfCustomIntervalWrap');
-  if (tw) tw.style.display = t === 'time' ? '' : 'none';
-  if (iw) iw.style.display = t === 'interval' ? '' : 'none';
+function _ntfCustomTypeChange(type) {
+  document.getElementById('ntfCustomTimeWrap').style.display = type === 'time' ? '' : 'none';
+  document.getElementById('ntfCustomIntervalWrap').style.display = type === 'interval' ? '' : 'none';
 }
 
 function _ntfAddCustomRow() {
-  const label = (document.getElementById('ntfCustomLabel') || {}).value || '';
-  if (!label.trim()) { toast('Enter a reminder label'); return; }
-  const type = (document.getElementById('ntfCustomType') || {}).value || 'time';
-  const r = {
-    id: genId('ntf'),
-    label: label.trim(),
-    icon: 'bell',
-    type,
-    intervalMin: parseInt((document.getElementById('ntfCustomInterval') || {}).value) || 60,
-    timeHH: null, timeMM: null,
-    enabled: true,
-    lastFiredTs: type === 'interval' ? Date.now() : 0,
-    snoozedUntilTs: 0
-  };
-  if (type === 'time') {
-    const t = ((document.getElementById('ntfCustomTime') || {}).value) || '08:00';
-    const parts = t.split(':').map(Number);
-    r.timeHH = parts[0]; r.timeMM = parts[1];
-  }
-  const cfg = _ntfLoad();
-  cfg.reminders.push(r);
+  const field = id => document.getElementById(id).value;
+  const label = field('ntfCustomLabel').trim(), id = genId('ntf');
+  if (!label) { toast('Enter a reminder label'); return; }
+  const [hh, mm] = (field('ntfCustomTime') || '08:00').split(':').map(Number);
+  const cfg = _ntfReadForm();
+  cfg.enabled = _ntfLoad().enabled; // the master switch waits for Save, which asks for permission
+  cfg.reminders.push(field('ntfCustomType') === 'interval'
+    ? { ...everyMin(id, label, 'bell', clamp(parseInt(field('ntfCustomInterval')) || 60, 15, 480)), lastFiredTs: Date.now() }
+    : atTime(id, label, 'bell', hh, mm));
+  const wasOn = document.getElementById('ntfMasterToggle').checked;
   _ntfSave(cfg);
-  openNotifModal(); // re-render with new row
+  openNotifModal(); // again, with the new row
+  document.getElementById('ntfMasterToggle').checked = wasOn;
 }
 
 function _ntfRemoveRow(id) {
   const cfg = _ntfLoad();
-  cfg.reminders = cfg.reminders.filter(function (r) { return r.id !== id; });
+  cfg.reminders = cfg.reminders.filter(r => r.id !== id);
   _ntfSave(cfg);
-  const rowEl = document.getElementById('ntfRow_' + id);
-  if (rowEl) rowEl.remove();
+  document.getElementById('ntfRow_' + id).remove();
 }
+
+/* ═══════════════════════════════════════════════════
+   START
+   ═══════════════════════════════════════════════════ */
+// The key 'theme' belongs to MyExpenses, on the same origin with other values.
+// HealThee used it too, so move a choice made here over once.
+const oldTheme = localStorage.getItem('theme');
+if (!localStorage.getItem('HT_theme') && ['dark', 'light'].includes(oldTheme)) {
+  localStorage.setItem('HT_theme', oldTheme);
+  localStorage.removeItem('theme');
+}
+useTheme({ key: 'HT_theme', dark: 'dark', light: 'light' });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => { });
