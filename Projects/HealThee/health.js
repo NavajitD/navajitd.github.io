@@ -1050,7 +1050,7 @@ Based on this, recommend:
 
 Return ONLY valid JSON: {"weightGoal":"...","weightGoalRate":0.5,"gainRate":0.3,"recomposeMusclePct":30,"exerciseGoal":5}`;
 
-    const result = await fetchLLM(prompt, 'You are a concise health advisor. Return only the JSON object requested, no explanation.', 'groq', 'llama-3.3-70b-versatile', true);
+    const result = await fetchLLM(prompt, 'You are a concise health advisor. Return only the JSON object requested, no explanation.');
     if (result.weightGoal) obData.weightGoal = result.weightGoal;
     if (result.weightGoalRate) obData.weightGoalRate = Math.round(result.weightGoalRate * 10) / 10;
     if (result.gainRate) obData.gainRate = Math.round(result.gainRate * 10) / 10;

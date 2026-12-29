@@ -88,13 +88,15 @@ function shrinkPhoto(file, maxSide = 1024, quality = 0.8) {
 const LLM_URL = 'https://us-central1-numo-3984a.cloudfunctions.net/healtheeLLM';
 const VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 
-// One request to the LLM proxy. Which model to use and when to try another is
-// each app's own decision: a failed call throws an Error with `status` when the
-// proxy answered, and `badJson` when the model's reply wasn't JSON.
+// One request to the LLM proxy (server/llm), which answers signed-in users only.
+// Which model to use and when to try another is each app's own decision: a
+// failed call throws an Error with `status` when the proxy answered, and
+// `badJson` when the model's reply wasn't JSON.
 async function requestLLM({ prompt, system, model, provider = 'groq', isJson = true, image, maxTokens }) {
+  const token = await firebase.auth().currentUser?.getIdToken();
   const res = await fetch(LLM_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify({
       prompt, system, provider, model, isJson,
       ...(image && { base64Image: image }),
@@ -284,15 +286,16 @@ function createUserDoc(uid, data, maxUsers) {
 async function deleteUserData(uid, collections) {
   const db = firebase.firestore();
   const snaps = await Promise.all(collections.map(name => userDoc(uid).collection(name).get()));
-  // The user's document goes last: while it exists, a failed attempt can be repeated.
-  const refs = [...snaps.flatMap(snap => snap.docs.map(doc => doc.ref)), userDoc(uid)];
+  const refs = snaps.flatMap(snap => snap.docs.map(doc => doc.ref));
   for (let i = 0; i < refs.length; i += 500) { // Firestore's limit per batch
     const batch = db.batch();
     refs.slice(i, i + 500).forEach(ref => batch.delete(ref));
     await batch.commit();
   }
+  // The user's document goes last: while it exists, a failed attempt can be repeated.
   await db.runTransaction(async tx => {
     const count = countIn(await tx.get(statsDoc()));
+    tx.delete(userDoc(uid));
     tx.set(statsDoc(), { userCount: Math.max(0, count - 1) }, { merge: true });
   });
 }

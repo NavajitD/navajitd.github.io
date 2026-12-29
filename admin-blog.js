@@ -565,6 +565,7 @@ function renderEditor(doc) {
   // ─── Draft: kept in this browser until you publish or cancel ───
   let draftTimer = 0;
   function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); }
+  function dropDraft() { clearTimeout(draftTimer); clearDraft(); } // or a save still to come brings it back
   function snapshot() {
     return {
       id: E.id, at: Date.now(), type: E.type, title: title.value, date: date.value, lang: lang.value,
@@ -685,7 +686,7 @@ function renderEditor(doc) {
       // An older post with a random id keeps the address its title gave it, even if the title changes.
       if (!SLUG_RE.test(id)) data.slug = postSlug({ ...E.original, id });
       await posts().doc(id).set(data);
-      clearDraft();
+      dropDraft();
       state.notice = {
         kind: 'success',
         parts: [`${E.id ? 'Updated' : 'Published'} “${post.title}”. `, deployStatus({ post: { ...post, id, slug: data.slug } })],
@@ -736,7 +737,7 @@ function renderEditor(doc) {
     const banner = root.querySelector('.bl-restored');
     banner.replaceChildren(
       `Restored your unsaved changes from ${new Date(draft.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}. `,
-      h('button', { type: 'button', class: 'bl-link', onclick: () => { clearDraft(); applyDraft(before); E.dirty = false; banner.hidden = true; } }, 'Discard them'));
+      h('button', { type: 'button', class: 'bl-link', onclick: () => { dropDraft(); applyDraft(before); E.dirty = false; banner.hidden = true; } }, 'Discard them'));
     banner.hidden = false;
   }
 

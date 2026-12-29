@@ -142,7 +142,7 @@
     return JSON.stringify({ fields: fields });
   }
   function post(body) {
-    try { fetch(EVENTS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true, mode: 'cors' }); }
+    try { fetch(EVENTS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true, mode: 'cors' }).catch(function () {}); }
     catch (e) {}
   }
   // Non-urgent: wait for geo so the event is segmentable.

@@ -645,6 +645,7 @@ onSignInChange(async user => {
     document.getElementById('userMenu').style.display = user ? 'flex' : 'none';
     if (!user) {
         allExpenses = [];
+        _sync = null;
         chatHistory = [];
         document.getElementById('chatMessages').innerHTML = '';
         document.getElementById('recentList').innerHTML = '';
@@ -1162,21 +1163,97 @@ function getCollection() {
 
 const asDate = v => v?.toDate ? v.toDate() : new Date(v);
 
+/* Opening the app reads the expenses kept on this device, then asks the server
+   only for the months that another device changed. The user's document counts
+   the changes to each month (expenseRevs: { '2026-12': 14 }) and this device
+   remembers the counts it has, so an ordinary open costs one read, not one per
+   expense. Months are in UTC: the same on every device, wherever it is. */
+const RELOAD_ALL_AFTER = 7 * 24 * 60 * 60 * 1000; // in case something was missed
+const utcMonth = date => date.toISOString().slice(0, 7);
+let _sync = null; // { uid, revs, loadedAt, ready }; ready once everything has been fetched
+
+function rememberSync() {
+    if (_sync?.ready) writeStored('expenseSync', { ..._sync, count: allExpenses.length });
+}
+
+// The months to fetch again, or null for everything.
+function monthsToFetch(kept, uid, revs, cachedDocs) {
+    const intact = kept && kept.uid === uid && kept.count === cachedDocs.length
+        && Date.now() - kept.loadedAt < RELOAD_ALL_AFTER
+        && cachedDocs.every(d => d.data().date?.toDate); // a month query can't find a date kept as text
+    if (!intact) return null;
+    return Object.keys({ ...kept.revs, ...revs }).filter(month => kept.revs[month] !== revs[month]);
+}
+
+function fetchMonth(month) {
+    const [year, number] = month.split('-').map(Number);
+    return getCollection()
+        .where('date', '>=', new Date(Date.UTC(year, number - 1, 1)))
+        .where('date', '<', new Date(Date.UTC(year, number, 1)))
+        .get();
+}
+
+const toExpense = doc => {
+    const e = doc.data();
+    return { ...e, id: doc.id, date: asDate(e.date), timestamp: e.timestamp ? asDate(e.timestamp) : null };
+};
+
 async function loadExpenses() {
+    const { uid } = currentUser;
+    const revs = userProfile?.expenseRevs || {};
+    const sorted = getCollection().orderBy('date', 'desc');
+    const isCurrent = () => currentUser?.uid === uid; // not signed out meanwhile
+    _sync = null;
     try {
-        const snap = await getCollection().orderBy('date', 'desc').get(readOptions());
-        allExpenses = snap.docs.map(d => {
-            const e = d.data();
-            return { ...e, id: d.id, date: asDate(e.date), timestamp: e.timestamp ? asDate(e.timestamp) : null };
-        });
-        expensesChanged();
+        const cached = await sorted.get({ source: 'cache' });
+        if (!isCurrent()) return;
+        allExpenses = cached.docs.map(toExpense);
+        if (cached.docs.length > 0) expensesChanged();
+
+        if (navigator.onLine) {
+            const kept = readStored('expenseSync');
+            const months = monthsToFetch(kept, uid, revs, cached.docs);
+            _sync = { uid, revs: { ...revs }, loadedAt: months ? kept.loadedAt : Date.now(), ready: false };
+            if (months) {
+                await Promise.all(months.map(async month => {
+                    const { docs } = await fetchMonth(month);
+                    if (isCurrent()) allExpenses = [...allExpenses.filter(e => utcMonth(e.date) !== month), ...docs.map(toExpense)];
+                }));
+            } else {
+                const { docs } = await sorted.get();
+                if (isCurrent()) allExpenses = docs.map(toExpense);
+            }
+            if (!isCurrent()) return;
+            if (!months || months.length > 0) expensesChanged();
+            _sync.ready = true;
+            rememberSync();
+        } else if (cached.docs.length === 0) {
+            expensesChanged();
+        }
         // First open of a new month → month-in-review takes precedence over
         // the goal-risk pop-up so only one modal appears at a time.
         if (!maybeShowMonthlySummary()) maybeShowGoalRiskPopups();
     } catch (err) {
-        toast('Failed to load expenses', 'error');
+        _sync = null; // the next open tries again
+        if (!isCurrent()) return;
+        toast(allExpenses.length > 0 ? 'Showing the expenses kept on this device' : 'Failed to load expenses', 'error');
         console.error(err);
     }
+}
+
+// Stores a change to one expense, and counts it for the months it touches.
+// `dates`: when the expense is, and when it was before an edit.
+function writeExpense(change, dates, failMsg) {
+    const months = [...new Set(dates.filter(date => !isNaN(date)).map(utcMonth))];
+    const { increment } = firebase.firestore.FieldValue;
+    const batch = db.batch();
+    change(batch);
+    batch.set(userDoc(currentUser.uid), { expenseRevs: Object.fromEntries(months.map(m => [m, increment(1)])) }, { merge: true });
+    if (_sync) {
+        months.forEach(m => { _sync.revs[m] = (_sync.revs[m] || 0) + 1; });
+        rememberSync();
+    }
+    syncInBackground(batch.commit(), failMsg);
 }
 
 // Call after any change to allExpenses: everything on screen comes from it.
@@ -1303,7 +1380,7 @@ function addExpense() {
     const docRef = getCollection().doc();
     allExpenses.unshift({ ...expense, id: docRef.id, timestamp: new Date() }); // first: the newest wins a tie
     expensesChanged();
-    syncInBackground(docRef.set({ ...expense, timestamp: firebase.firestore.FieldValue.serverTimestamp() }));
+    writeExpense(batch => batch.set(docRef, { ...expense, timestamp: firebase.firestore.FieldValue.serverTimestamp() }), [expense.date]);
 
     resetForm();
     if (_formQueue.length > 0) {
@@ -1386,17 +1463,18 @@ function saveEditedExpense() {
     expensesChanged();
     closeEditModal();
     toast('Expense updated!', 'success');
-    syncInBackground(getCollection().doc(id).update(changes));
+    writeExpense(batch => batch.update(getCollection().doc(id), changes), [original.date, changes.date]);
 }
 
 function deleteExpenseFromModal() {
     const id = editingExpenseId;
-    if (!id) return;
+    const expense = allExpenses.find(e => e.id === id);
+    if (!expense) return;
     allExpenses = allExpenses.filter(e => e.id !== id);
     expensesChanged();
     closeEditModal();
     toast('Expense deleted', 'success');
-    syncInBackground(getCollection().doc(id).delete(), 'Delete sync failed');
+    writeExpense(batch => batch.delete(getCollection().doc(id)), [expense.date], 'Delete sync failed');
 }
 
 /* ── What the form's fields set off ── */
@@ -2059,7 +2137,7 @@ function downloadCSV(key) {
 function confirmDeleteAccount() {
     return confirmDeletion(async () => {
         await deleteUserData(currentUser.uid, ['expenses']);
-        ['pinnedSuggestions', 'lastSelectedCard', 'lastUsedDate', 'autoInsightCache', 'goalOffersDismissed', 'goalRiskShown', 'monthlySummaryShown']
+        ['expenseSync', 'pinnedSuggestions', 'lastSelectedCard', 'lastUsedDate', 'autoInsightCache', 'goalOffersDismissed', 'goalRiskShown', 'monthlySummaryShown']
             .forEach(key => localStorage.removeItem(key));
     });
 }
