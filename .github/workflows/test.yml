@@ -43,7 +43,7 @@ jobs:
 
   browser:
     name: Browser (${{ matrix.part }} of 3)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright supports a new Ubuntu only some time after it is "latest"
     timeout-minutes: 20
     strategy:
       fail-fast: false
