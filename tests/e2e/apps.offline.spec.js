@@ -36,6 +36,28 @@ test('each app replaces its own old cache and leaves every other one alone', asy
   expect((await cacheNames(page)).sort()).toEqual(['archihelp-test', 'expenses-app', 'healthee-app', 'share-incoming-v1']);
 });
 
+// The AI proxy refuses the version from before this worker: it sends no sign-in.
+for (const app of APPS) {
+  test(`${app.name}: the version from before is replaced while it is open, once`, async ({ page }) => {
+    await page.goto('/404.html');
+    await page.evaluate(async name => { await (await caches.open(name)).put('/x', new Response('x')); }, app.old);
+    await page.route(url => url.pathname === app.page, route => route.fulfill({ contentType: 'text/html', body: '<p id="before">Before</p><script>navigator.serviceWorker.register("./sw.js")</script>' }), { times: 1 });
+    await page.goto(app.page);
+    await expect(page.locator('#loginScreen')).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => { window.stillHere = true; });
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.stillHere)).toBe(true);
+  });
+}
+
+test('a first visit is not reloaded', async ({ page }) => {
+  let visits = 0;
+  page.on('framenavigated', () => { visits++; });
+  await install(page, APPS[0]);
+  await page.waitForTimeout(1000);
+  expect(visits).toBe(1);
+});
+
 test('text shared to MyExpenses is kept for the app to pick up', async ({ page }) => {
   await install(page, APPS[0]);
   await page.evaluate(() => {

@@ -108,7 +108,7 @@ function serveOffline({ app, page, assets, oldCaches = [], instant = false }) {
 
   self.addEventListener('activate', event => {
     event.waitUntil((async () => {
-      await Promise.all(oldCaches.map(name => caches.delete(name)));
+      const deleted = await Promise.all(oldCaches.map(name => caches.delete(name)));
       // CDN files this version no longer lists, such as an earlier SDK. Font
       // files aren't listed: the stylesheet names them.
       const cache = await caches.open(CACHE);
@@ -117,6 +117,12 @@ function serveOffline({ app, page, assets, oldCaches = [], instant = false }) {
         if (origin !== self.location.origin && hostname !== 'fonts.gstatic.com' && !assets.includes(url)) await cache.delete(url);
       }
       await self.clients.claim();
+      // The page open now came from the worker before this one, and is out of
+      // date. Not awaited: the new page waits for this to finish. One opened with
+      // something shared (?incoming-share) is left to deal with it.
+      if (deleted.includes(true) && await find(pageUrl)) {
+        for (const client of await self.clients.matchAll({ type: 'window' })) if (client.url === pageUrl) client.navigate(pageUrl).catch(() => {});
+      }
     })());
   });
 
