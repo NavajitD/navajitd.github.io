@@ -7,17 +7,9 @@
 
 export const APPS = ['expense-tracker-navajitd', 'healthee-7e468'];
 
-const PROVIDERS = {
-  groq: {
-    url: 'https://api.groq.com/openai/v1/chat/completions',
-    key: 'GROQ_API_KEY',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'meta-llama/llama-4-scout-17b-16e-instruct'],
-  },
-  cerebras: {
-    url: 'https://api.cerebras.ai/v1/chat/completions',
-    key: 'CEREBRAS_API_KEY',
-    models: ['gpt-oss-120b'],
-  },
+const MODELS = {
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'meta-llama/llama-4-scout-17b-16e-instruct'],
+  cerebras: ['gpt-oss-120b'],
 };
 export const MAX_PER_HOUR = 150;       // for one user; logging one food takes up to 4
 const MAX_TEXT = 60_000;               // characters, prompt and instructions together
@@ -39,25 +31,20 @@ function checkedRequest({ prompt, system = '', provider, model, isJson, base64Im
   if (prompt.length + system.length > MAX_TEXT) throw new Refusal(413, 'That is too long');
   if (base64Image && (!isText(base64Image) || !/^data:image\/[\w.+-]+;base64,/.test(base64Image))) throw new Refusal(400, 'base64Image must be an image data URL');
   if (base64Image && base64Image.length > MAX_IMAGE) throw new Refusal(413, 'That image is too large');
-  const target = Object.hasOwn(PROVIDERS, provider ?? '') && PROVIDERS[provider];
-  if (!target || !target.models.includes(model)) throw new Refusal(400, 'Unknown provider or model');
+  if (!Object.hasOwn(MODELS, provider ?? '') || !MODELS[provider].includes(model)) throw new Refusal(400, 'Unknown provider or model');
 
   return {
-    target,
-    body: {
-      model,
-      messages: [
-        ...(system ? [{ role: 'system', content: system }] : []),
-        { role: 'user', content: base64Image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: base64Image } }] : prompt },
-      ],
-      temperature: 0.1,
-      ...(max_tokens > 0 && { max_tokens: Math.min(Math.floor(max_tokens), MAX_TOKENS) }),
-      ...(isJson && { response_format: { type: 'json_object' } }),
-    },
+    provider, model, isJson: !!isJson, hasImage: !!base64Image,
+    messages: [
+      ...(system ? [{ role: 'system', content: system }] : []),
+      { role: 'user', content: base64Image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: base64Image } }] : prompt },
+    ],
+    ...(max_tokens > 0 && { maxTokens: Math.min(Math.floor(max_tokens), MAX_TOKENS) }),
   };
 }
 
-export function createHandler({ verify, apps = APPS, fetch = globalThis.fetch, env = process.env, now = Date.now }) {
+// `complete` asks the AI (providers.js); `verify` checks a token of an app.
+export function createHandler({ verify, complete, apps = APPS, now = Date.now }) {
   const recent = new Map(); // user → times of their requests in the last hour
 
   async function signedInUser(req) {
@@ -84,20 +71,13 @@ export function createHandler({ verify, apps = APPS, fetch = globalThis.fetch, e
     try {
       if (req.method !== 'POST') throw new Refusal(405, 'Method not allowed');
       countRequest(await signedInUser(req));
-      const { target, body } = checkedRequest(req.body || {});
-      const answer = await fetch(target.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env[target.key]}` },
-        body: JSON.stringify(body),
-      });
-      const data = await answer.json().catch(() => ({}));
-      if (!answer.ok) {
-        console.error('Provider error:', answer.status, data.error?.message);
+      const request = checkedRequest(req.body || {});
+      const content = await complete(request).catch(err => {
         // The apps try another model on these; anything else is a fault here.
-        const passOn = [404, 413, 429, 503].includes(answer.status) || data.error?.code === 'json_validate_failed';
-        throw new Refusal(passOn ? answer.status : 502, data.error?.message || 'The AI did not answer');
-      }
-      res.json({ content: data.choices[0].message.content });
+        if ([404, 413, 429, 503].includes(err.status)) throw new Refusal(err.status, err.message);
+        throw new Refusal(502, 'The AI did not answer');
+      });
+      res.json({ content });
     } catch (err) {
       if (!(err instanceof Refusal)) console.error('AI request failed:', err);
       res.status(err.status || 500).json({ error: err instanceof Refusal ? err.message : 'The AI request failed' });

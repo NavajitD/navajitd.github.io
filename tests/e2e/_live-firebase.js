@@ -13,6 +13,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHandler } from '../../server/llm/functions/handler.js';
+import { createProviders } from '../../server/llm/functions/providers.js';
 
 const FIRESTORE = 'http://127.0.0.1:8085';
 const APPS = {
@@ -86,11 +87,13 @@ export async function liveApp(name) {
       const handler = createHandler({
         apps: [SIGN_IN_PROJECT],
         verify: (_, token) => adminAuth.verifyIdToken(token),
-        env: { GROQ_API_KEY: 'k', CEREBRAS_API_KEY: 'k' },
-        async fetch(_, { body }) {
-          const answer = await ai(JSON.parse(body));
-          return Response.json({ choices: [{ message: { content: typeof answer === 'string' ? answer : JSON.stringify(answer) } }] });
-        },
+        complete: createProviders({
+          env: { GROQ_API_KEYS: 'k', CEREBRAS_API_KEYS: 'k' },
+          async fetch(_, { body }) {
+            const answer = await ai(JSON.parse(body));
+            return Response.json({ choices: [{ message: { content: typeof answer === 'string' ? answer : JSON.stringify(answer) } }] });
+          },
+        }),
       });
       await page.route(/cloudfunctions\.net/, async route => {
         const request = route.request(), headers = await request.allHeaders();

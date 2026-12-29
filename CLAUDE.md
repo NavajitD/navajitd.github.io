@@ -34,10 +34,11 @@ it. The test stays.
 | Firebase `recipes-7dc22` | Blog, admin, analytics | Rules: `firestore.rules` |
 | Firebase `expense-tracker-navajitd` | MyExpenses | Rules: `server/myexpenses` |
 | Firebase `healthee-7e468` | HealThee | Rules: `server/healthee` |
-| Function `healtheeLLM` in Firebase `numo-3984a` | AI in both apps | Source: `server/llm`. Groq and Cerebras keys: that project's secrets |
+| Function `healtheeLLM` in Firebase `numo-3984a` | AI in both apps | Source: `server/llm`. Groq, OpenRouter and Cerebras keys: that project's secrets |
 | WhatsApp scheduler's server, on Railway | `Projects/whatsapp-scheduler.html` | Not here |
 | Numo, Mrs Font, Will You, Probashi, Aria | Linked from the site only | Not here |
 | Firebase SDK, Chart.js, Lucide, p5, fonts | Pages, from public CDNs | The same versions of the main ones are in `package.json`, for the tests |
 
-Numo's own source once had a copy of `healtheeLLM` too. Deploying all of Numo's
-functions from a copy that still has it would replace the one in `server/llm`.
+Numo's own source has had a copy of `healtheeLLM` too, last seen live in
+September 2026. Deploying Numo from a copy that still has it replaces the one in
+`server/llm`. See `server/README.md` before touching either.
