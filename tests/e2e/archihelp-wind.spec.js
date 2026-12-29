@@ -81,6 +81,8 @@ test.describe('ArchiHelp: tabs, floors, wind circulation, tracing', () => {
     await openExample(page);
     const id = await page.evaluate(() => window.__ah.project.id);
     await page.goto(`${PAGE}#/p/${id}/options`);
+    // The first visit starts a search by itself. Stop it and run a quick one.
+    await page.getByRole('button', { name: 'Stop' }).click();
     await page.getByRole('radio', { name: 'Quick' }).click();
     await page.locator('.cat-head .btn.primary').click();
     await expect(page.locator('.ccard[data-option]').first()).toBeVisible({ timeout: 90000 });

@@ -1,0 +1,75 @@
+name: Tests
+
+# Everything that can be checked without a person: on every pull request, and
+# before every deploy (deploy.yml). The same commands work on a computer:
+# npm test, npm run test:rules, npm run test:e2e.
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Code and logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  rules:
+    name: Database rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emulators-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:rules
+
+  browser:
+    name: Browser (${{ matrix.part }})
+    runs-on: ubuntu-24.04 # Playwright supports a new Ubuntu only some time after it is "latest"
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Its layout search uses every core, up to a time limit: one at a time.
+          - { part: ArchiHelp, tests: 'archihelp --workers=1' }
+          - { part: the rest 1 of 2, tests: '--grep-invert="archihelp[a-z-]*\.spec" --shard=1/2' }
+          - { part: the rest 2 of 2, tests: '--grep-invert="archihelp[a-z-]*\.spec" --shard=2/2' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: emulators-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- ${{ matrix.tests }}
+      - name: Keep what failed, to look at
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures ${{ matrix.part }}
+          path: test-results
+          retention-days: 7

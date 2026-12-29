@@ -1,0 +1,8 @@
+# For the build in .github/workflows/deploy.yml: not part of the site.
+exclude:
+  - CLAUDE.md
+  - server
+  - tests
+  - node_modules
+  - playwright.config.js
+  - package-lock.json

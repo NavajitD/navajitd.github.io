@@ -66,6 +66,10 @@ const BUILD_LOG = execFileSync(process.execPath, [new URL('scripts/build-blog.mj
 
 /** Serve the built blog where GitHub Pages would; a missing page gets 404.html, as on Pages. */
 async function site(page) {
+  await page.route('https://fonts.googleapis.com/**', async (route) => {
+    const css = await (await fetch('http://127.0.0.1:8765/node_modules/__fonts.css')).text();
+    await route.fulfill({ contentType: 'text/css', body: css.replaceAll('url(/', 'url(http://127.0.0.1:8765/') });
+  });
   await page.route(/^http:\/\/127\.0\.0\.1:8765\/(blog\.html|blog-post\.html|blog\/[^?#]*)([?#].*)?$/, (route) => {
     const file = join(SITE, decodeURIComponent(new URL(route.request().url()).pathname));
     if (existsSync(file) && statSync(file).isFile()) return route.fulfill({ path: file });
@@ -290,7 +294,7 @@ async function openAdmin(page, { token = '' } = {}) {
   const errors = watchErrors(page);
   const asked = await firestore(page, { posts: POSTS });
   const gh = await github(page);
-  await page.route(/gstatic\.com\/firebasejs/, (r) => r.abort());
+  await page.route(/firebase-(app|auth|firestore)-compat\.js/, (r) => r.abort());
   await page.addInitScript(STUB);
   await page.addInitScript((t) => {
     if (sessionStorage.getItem('blog-test-init')) return;

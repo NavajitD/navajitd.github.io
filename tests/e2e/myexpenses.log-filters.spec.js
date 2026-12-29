@@ -39,6 +39,7 @@ test.describe('MyExpenses — log filters', () => {
       await page.setViewportSize({ width, height: 900 });
       await open(page);
       await expect(page.locator('#logFilters .log-filter-text')).toHaveText(['Date', 'Payment method', 'Category']);
+      await page.evaluate(() => document.fonts.ready.then(() => 0)); // the web font changes the widths
       const boxes = await page.locator('#logFilters .log-filter').evaluateAll(els => els.map(e => e.getBoundingClientRect().toJSON()));
       const list = await page.locator('#recentList').boundingBox();
       const firstRow = boxes.filter(b => b.top === boxes[0].top);

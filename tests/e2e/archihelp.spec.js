@@ -197,11 +197,15 @@ test.describe('ArchiHelp', () => {
       await expect(page.locator('.wz-main h2')).toHaveText(step);
     }
     await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page.locator('.wz-main .note.ok')).toContainText('skeletons to search');
+    // A search through every arrangement: seconds of work on a slow machine.
+    await expect(page.locator('.wz-main .note')).toContainText('skeletons to search', { timeout: 30000 });
+    await expect(page.locator('.wz-main .note')).toHaveClass(/ok/);
     await page.getByRole('radio', { name: 'Quick' }).click();
     await page.getByRole('button', { name: /Generate options/ }).click();
     await expect(page.locator('.ccard[data-option]').first()).toBeVisible({ timeout: 150000 });
-    const n = await page.locator('.ccard[data-option]').count();
+    // They are drawn a few at a time: wait for as many as the page says there are.
+    const n = parseInt(await page.getByText(/^\d+ options ready\.$/).textContent(), 10);
+    await expect(page.locator('.ccard[data-option]')).toHaveCount(n);
     expect(n).toBeGreaterThanOrEqual(5);
     const passing = await page.locator('.ccard[data-option] .badge.ok').count();
     expect(passing).toBe(n);

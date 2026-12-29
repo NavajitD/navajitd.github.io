@@ -430,7 +430,9 @@ test('the site deploys from a workflow: Jekyll as before, the blog from Firestor
   // The upload is deleted by its own job, which runs however the deploy ended (even if it never started).
   assert.match(wf, /  delete-upload:\n    needs: \[build, deploy\]\n    if: always\(\)\n    runs-on: ubuntu-latest\n    permissions:\n      actions: write\n/);
   assert.match(wf, /gh api -X DELETE "repos\/\$\{\{ github\.repository \}\}\/actions\/artifacts\/\$id"/);
-  assert.match(wf, /  deploy:\n    needs: build\n    runs-on: ubuntu-latest\n    permissions:\n      pages: write\n      id-token: write\n    environment:/, 'the deploy job asks only for what Pages needs');
+  assert.match(wf, /  tests:\n    needs: tested\n    if: needs\.tested\.outputs\.passed != 'true'\n    uses: \.\/\.github\/workflows\/test\.yml/);
+  assert.match(wf, /  build:\n    needs: \[tested, tests\]\n.*\n    if: \$\{\{ !cancelled\(\) && \(needs\.tests\.result == 'success' \|\| needs\.tested\.outputs\.passed == 'true'\) \}\}/, 'only a commit whose tests pass is built');
+  assert.match(wf, /  deploy:\n    needs: build\n.*\n    if: \$\{\{ !cancelled\(\) && needs\.build\.result == 'success' \}\}\n    runs-on: ubuntu-latest\n    permissions:\n      pages: write\n      id-token: write\n    environment:/, 'the deploy job asks only for what Pages needs');
   assert.match(wf, /^permissions:\n  contents: read$/m);
   assert.doesNotMatch(wf, /git (add|commit|push)|contents: write/);
   assert.match(wf, /concurrency:\n  group: pages\n  cancel-in-progress: false/);

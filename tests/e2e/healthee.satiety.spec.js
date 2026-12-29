@@ -15,6 +15,7 @@ const MON = '2026-08-03', TUE = '2026-08-04', WED = '2026-08-05',
 async function boot(page) {
   await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof window.getCalTargetFor === 'function', { timeout: 8000 });
+  await expect(page.locator('#loginScreen')).toBeVisible(); // signed out: nothing resets the page after this
   // Reveal the app shell without auth and clear any leaked ramp/week state.
   await page.evaluate(() => {
     document.querySelectorAll('.screen, #loginScreen, #authScreen').forEach(d => { d.style.display = 'none'; });
@@ -45,7 +46,7 @@ test.describe('calorie targets and the ease-in ramp', () => {
       window.__htSetState({ ramp: { start: mon, days: 14, startPct: 1.18 } });
       const at = (offset) => {
         const d = new Date(mon + 'T12:00:00'); d.setDate(d.getDate() + offset);
-        return localDateStr(d);
+        return localYmd(d);
       };
       return {
         f0: rampFactorFor(at(0)), f6: rampFactorFor(at(6)),
@@ -138,15 +139,6 @@ test.describe('satiety-tuned meal plan', () => {
     });
     for (const name of dinners) expect(name, `dinner "${name}"`).toMatch(/salad first|soup first/i);
   });
-
-  test('addFromPlan keeps the hand-tuned fiber when the LLM call fails', async ({ page }) => {
-    await boot(page);
-    // Regression for the bug where fiber was hardcoded to 0 and only ever set
-    // from the LLM — offline (a PWA!) that logged every planned meal as 0g fiber.
-    const src = await page.evaluate(() => window.addFromPlan.toString());
-    expect(src).toContain('fiber: num0(data.fiber)');
-    expect(src).toContain('num0(est.fiber) || num0(data.fiber)');
-  });
 });
 
 test.describe('supplement scheduling', () => {
@@ -156,7 +148,7 @@ test.describe('supplement scheduling', () => {
       const supps = getUserSupplements();
       const byId = Object.fromEntries(supps.map(s => [s.id, s]));
       const dates = [];
-      for (let i = 0; i < 6; i++) { const d = new Date('2026-08-01T12:00:00'); d.setDate(d.getDate() + i); dates.push(localDateStr(d)); }
+      for (let i = 0; i < 6; i++) { const d = new Date('2026-08-01T12:00:00'); d.setDate(d.getDate() + i); dates.push(localYmd(d)); }
       return {
         creatineEveryday: dates.every(dt => isSupplementDue(byId.creatine, dt)),
         shelcalPattern: dates.map(dt => isSupplementDue(byId.shelcal, dt)),

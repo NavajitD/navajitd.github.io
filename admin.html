@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin — Navajit D</title>
     <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;1,400&family=Inconsolata:wght@400;500;600;700&family=Tiro+Bangla&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <style>
         :root {
             --text: #0a1f00; --bg: #fff; --accent: #2563eb; --muted: #6b7280;
@@ -431,10 +431,7 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function showAlert(el, msg) { el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 6000); }
-function readTime(text) { return Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 200)) + ' min read'; }
-function todayISO() { return new Date().toISOString().slice(0, 10); }
 function escHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-function fmtBytes(b) { return b > 1e6 ? (b/1e6).toFixed(1) + ' MB' : Math.round(b/1024) + ' KB'; }
 
 // ════════════════════════════════════════════════════════════════════════════
 //  METRICS
@@ -876,7 +873,7 @@ document.getElementById('mxBackfill').addEventListener('click', runBackfill);
 
 </script>
 <!-- Blog posts editor (admin-blog.js); it shares blog-core.js with the blog pages. -->
-<script type="module" src="/admin-blog.js?v=0438b132"></script>
+<script type="module" src="/admin-blog.js?v=e3667a61"></script>
 <!-- Experience editor (admin-experience.js); it shares its renderer with scripts/build-experience.mjs. -->
 <!-- Jobs (admin-jobs.js): reads and writes the private jobhunt repository through the GitHub API. -->
 <script type="module" src="/admin-jobs.js?v=2776d615"></script>

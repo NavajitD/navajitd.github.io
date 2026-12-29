@@ -13,7 +13,7 @@ const TOKEN = `github_pat_${'x'.repeat(60)}`;
 async function openEditor(page, { token = false } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route(/gstatic\.com\/firebasejs/, (r) => r.abort());
+  await page.route(/firebase-(app|auth|firestore)-compat\.js/, (r) => r.abort());
   await page.addInitScript(STUB);
   await page.addInitScript(({ token }) => {
     if (sessionStorage.getItem('xp-test-init')) return;   // only the first load starts clean

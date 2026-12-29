@@ -10,6 +10,9 @@ name: Deploy site
 # It runs on every push to main; when the admin console publishes or deletes
 # a post, or the Experience bot commits (repository_dispatch); on demand; and
 # every 6 hours, for anything published without the admin's GitHub connection.
+#
+# Only a commit whose tests pass (test.yml) goes live. They run once per commit:
+# publishing a post on a commit that has passed deploys at once.
 
 on:
   push:
@@ -29,7 +32,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tested:
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.mark.outputs.cache-hit }}
+    steps:
+      - name: Has this commit passed before?
+        id: mark
+        uses: actions/cache/restore@v4
+        with:
+          path: tests-passed
+          key: tests-passed-${{ github.sha }}
+          lookup-only: true
+
+  tests:
+    needs: tested
+    if: needs.tested.outputs.passed != 'true'
+    uses: ./.github/workflows/test.yml
+
+  mark-tested:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - run: date > tests-passed
+      - uses: actions/cache/save@v4
+        with:
+          path: tests-passed
+          key: tests-passed-${{ github.sha }}
+
   build:
+    needs: [tested, tests]
+    # A skipped test job means the commit has passed before.
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tested.outputs.passed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -82,6 +116,8 @@ jobs:
 
   deploy:
     needs: build
+    # Spelled out, or a skipped test job would skip this too.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

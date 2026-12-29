@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from './_expenses-harness.js';
+import { createApp, plain } from './_expenses-harness.js';
 
 test('inline script loads with no error and the test seam is present', () => {
   const app = createApp();
@@ -30,5 +30,5 @@ test('each createApp() is isolated (no shared state)', () => {
   const b = createApp();
   a.localStorage.setItem('pinnedSuggestions', JSON.stringify(['x']));
   assert.deepEqual(a.ctx.getPinnedSuggestions(), ['x']);
-  assert.deepEqual(b.ctx.getPinnedSuggestions(), [], 'second app must not see first app state');
+  assert.deepEqual(plain(b.ctx.getPinnedSuggestions()), [], 'second app must not see first app state');
 });

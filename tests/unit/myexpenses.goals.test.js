@@ -116,13 +116,16 @@ describe('categoryRecentTrend', () => {
     assert.equal(app.ctx.categoryRecentTrend('Groceries').rosePct, null);
   });
 
-  test('accepts stored date strings / timestamps', () => {
-    const app = goalsApp({
-      data: [
-        { id: 'a', category: 'Groceries', amount: 1000, date: '2026-09-15T00:00:00' },
-        { id: 'b', category: 'Groceries', amount: 1200, date: new Date(2026, 9, 15).getTime() },
-      ],
-    });
+  test('accepts stored date strings / timestamps', async () => {
+    const app = goalsApp({ data: [] });
+    // loadExpenses() is where whatever Firestore holds becomes a Date.
+    const stored = [
+      { category: 'Groceries', amount: 1000, date: '2026-09-15T00:00:00' },
+      { category: 'Groceries', amount: 1200, date: { toDate: () => new Date(2026, 9, 15) } },
+    ];
+    app.ctx.getCollection = () => ({ orderBy() { return this; }, get: async () => ({ docs: stored.map((e, i) => ({ id: String(i), data: () => e })) }) });
+    app.t.setCurrentUser({ uid: 'u1' });
+    await app.ctx.loadExpenses();
     const t = plain(app.ctx.categoryRecentTrend('Groceries'));
     assert.equal(t.prevTotal, 1000);
     assert.equal(t.lastTotal, 1200);

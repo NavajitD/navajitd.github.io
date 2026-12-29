@@ -73,7 +73,7 @@ async function github(page, { files = {}, access = true, onDispatch } = {}) {
 async function open(page, { token = true, ...gh } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route(/gstatic\.com\/firebasejs/, (r) => r.abort());
+  await page.route(/firebase-(app|auth|firestore)-compat\.js/, (r) => r.abort());
   await page.addInitScript(STUB);
   await page.addInitScript(({ token }) => {
     if (sessionStorage.getItem('jobs-test-init')) return;
