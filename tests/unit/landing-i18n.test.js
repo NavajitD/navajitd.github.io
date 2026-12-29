@@ -61,7 +61,7 @@ const fontUrls = [...head.matchAll(/href="(https:\/\/fonts\.googleapis\.com\/css
 test('the page itself loads only the letters the Bengali and Hindi greetings use', () => {
   const anek = fontUrls.filter(u => /Anek/.test(u.search));
   assert.equal(anek.length, 1);
-  assert.deepEqual(anek[0].searchParams.getAll('family'), ['Anek Bangla:wght@400;600', 'Anek Devanagari:wght@400;600']);
+  assert.deepEqual(anek[0].searchParams.getAll('family'), ['Anek Bangla:wght@400..700', 'Anek Devanagari:wght@400..700']);
   // Changed a greeting or a "Read on" label? Its letters must be in this link too.
   const text = new Set(anek[0].searchParams.get('text'));
   for (const l of ['bn', 'hi']) {
@@ -73,6 +73,15 @@ test('the page itself loads only the letters the Bengali and Hindi greetings use
 
 test('no font is asked for with a width axis, which nothing here uses and which triples the file', () => {
   assert.doesNotMatch(html, /wdth/);
+});
+
+test('weights are asked for as a range, so a browser has one face per font file to fetch', () => {
+  // A list (400;500;600;700) makes one face per weight, all of the same file;
+  // PageSpeed's browser downloaded that file once for each.
+  assert.ok(fontUrls.length);
+  for (const u of fontUrls) {
+    for (const f of u.searchParams.getAll('family')) assert.match(f, /:wght@400\.\.700$/, f);
+  }
 });
 
 test('Inconsolata has a stand-in of the same size, so its arrival moves nothing', () => {
