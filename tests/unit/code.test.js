@@ -87,6 +87,15 @@ test('links and files inside the site exist', () => {
   assert.deepEqual(missing, []);
 });
 
+test('CLAUDE.md names every folder, Firebase project and server the pages use', () => {
+  const map = read('CLAUDE.md');
+  const folders = new Set(files.map(f => /^(Projects\/[^/]+(?=\/)|(?!\.|Projects)[^/]+(?=\/))/.exec(f)?.[0]).filter(Boolean));
+  const code = files.filter(f => /\.(html|js|mjs)$/.test(f) && !f.startsWith('tests/')).map(read).join('\n');
+  const firebase = [...code.matchAll(/projectId: ["']([\w-]+)["']/g)].map(m => m[1]);
+  assert.ok(folders.size > 5 && firebase.length > 2);
+  assert.deepEqual([...folders, ...firebase].filter(name => !map.includes(name)), []);
+});
+
 test('no secret keys in the repository', () => {
   const secret = /sk-or-v1-[0-9a-f]{20}|\bsk-[A-Za-z0-9_-]{32}|\bgsk_[A-Za-z0-9]{20}|\bcsk-[a-z0-9]{20}|\bhf_[A-Za-z0-9]{20}|\bgh[pousr]_[A-Za-z0-9]{30}|\bgithub_pat_\w{30}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/;
   const text = files.filter(f => /\.(html|m?js|json|md|ya?ml|txt|rules)$/.test(f));

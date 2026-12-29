@@ -5,7 +5,7 @@ deployed automatically: run the command from the folder named.
 
 | Folder | What | Deploy |
 | --- | --- | --- |
-| `llm` | The AI proxy both apps call. Only for signed-in users of the two apps. | `npm install --prefix functions && npx firebase deploy --only functions:healtheeLLM` |
+| `llm` | The AI proxy both apps call. Only for signed-in users of the two apps. | `npm ci --prefix functions && npx firebase deploy --only functions:healtheeLLM` |
 | `myexpenses` | Firestore rules of MyExpenses | `npx firebase deploy --only firestore:rules` |
 | `healthee` | Firestore rules of HealThee | `npx firebase deploy --only firestore:rules` |
 
