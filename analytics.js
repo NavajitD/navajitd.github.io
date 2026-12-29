@@ -6,8 +6,8 @@
      • All work is deferred to after `load` and run inside requestIdleCallback.
      • Writes use `fetch(..., { keepalive:true })` so they never block the page and
        still complete during tab-close / navigation (the read-end + dwell events).
-     • Geo + IP are fetched once per session from free, no-key IP APIs (several,
-       tried in parallel as fallbacks), off the render path; events sent before it
+     • Geo + IP are fetched once per session from free, no-key IP APIs (one, with
+       others as fallbacks), off the render path; events sent before it
        resolves simply omit geo. The IP is recorded so country can be backfilled
        later for events the live lookup couldn't geolocate (e.g. blocked APIs).
 
@@ -62,8 +62,9 @@
   }
 
   // Free, no-key, CORS+HTTPS providers. Each maps its response to a normalized
-  // { country, cc, city, region, ip } (any field may be missing). They're tried in
-  // parallel so a single blocked/rate-limited endpoint doesn't cost us the geo, and
+  // { country, cc, city, region, ip } (any field may be missing). They're asked in
+  // this order, the next one only when the last failed or is slow (GEO_WAIT), so most
+  // visits ask one and a blocked/rate-limited endpoint still doesn't cost us the geo.
   // ipify is an IP-only last resort so we can still log the address for backfill.
   var GEO_PROVIDERS = [
     { url: 'https://ipwho.is/?fields=success,ip,country,country_code,city,region',
@@ -76,6 +77,9 @@
     { url: 'https://api.ipify.org?format=json',
       map: function (d) { return (d && d.ip) ? { ip: d.ip } : null; } }
   ];
+
+  var GEO_WAIT = 800;   // ms a provider has before the next is asked as well
+  var GEO_CAP = 2500;   // ms the first event waits for geo, whoever is still to answer
 
   function fetchJSON(url, ms) {
     return new Promise(function (resolve) {
@@ -94,22 +98,28 @@
     var c = cachedGeo();
     if (c) { geoPromise = Promise.resolve(c); return geoPromise; }
     geoPromise = new Promise(function (resolve) {
-      var settled = false, ip = '', pending = GEO_PROVIDERS.length;
+      var settled = false, ip = '', next = 0, pending = GEO_PROVIDERS.length, slow;
       function finish(g) {
-        if (settled) return; settled = true; clearTimeout(deadline);
+        if (settled) return; settled = true; clearTimeout(deadline); clearTimeout(slow);
         var res = g || (ip ? { ip: ip } : null);
         if (res) { try { sessionStorage.setItem('nv_geo', JSON.stringify(res)); } catch (e) {} }
         resolve(res);
       }
-      var deadline = setTimeout(function () { finish(null); }, 2500);  // hard cap on the wait
-      GEO_PROVIDERS.forEach(function (prov) {
-        fetchJSON(prov.url, 2500).then(function (d) {
+      var deadline = setTimeout(function () { finish(null); }, GEO_CAP);
+      function ask() {
+        clearTimeout(slow);
+        if (settled || next === GEO_PROVIDERS.length) return;
+        var prov = GEO_PROVIDERS[next++], mine = next;
+        slow = setTimeout(ask, GEO_WAIT);
+        fetchJSON(prov.url, GEO_CAP).then(function (d) {
           var g = d ? prov.map(d) : null;
           if (g && g.ip && !ip) ip = g.ip;               // remember the first IP we see
           if (g && g.country) { if (!g.ip && ip) g.ip = ip; finish(g); return; }  // first geo wins
           if (--pending === 0) finish(null);             // all failed → fall back to IP-only
+          else if (mine === next) ask();                 // nobody asked since → ask the next now
         });
-      });
+      }
+      ask();
     });
     return geoPromise;
   }
