@@ -10,18 +10,26 @@ function fakeFirebase({ user, docs }) {
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
   const isMap = x => x && typeof x === 'object' && !Array.isArray(x);
   const merge = (into, from) => {
-    for (const [k, v] of Object.entries(from)) into[k] = isMap(v) && isMap(into[k]) ? merge(into[k], v) : v;
+    for (const [k, v] of Object.entries(from)) into[k] = v?.__op ? ops[v.__op](into[k], v.value) : isMap(v) && isMap(into[k]) ? merge(into[k], v) : v;
     return into;
   };
+  const text = JSON.stringify, among = (list, x) => list.some(y => text(y) === text(x));
+  const ops = {
+    add: (old = [], items) => [...old, ...items.filter(x => !among(old, x))],
+    remove: (old = [], items) => old.filter(x => !among(items, x)),
+    increment: (old = 0, by) => old + by,
+  };
+  const op = (name, value) => ({ __op: name, value });
   window.__docs = clone(docs || {});
   window.__reads = async () => {};
 
-  const snapshot = (path, data) => ({ id: path.split('/').pop(), exists: data !== undefined, data: () => clone(data), ref: doc(path) });
+  const snapshot = (path, data) => ({ id: path.split('/').pop(), exists: data !== undefined, metadata: { fromCache: false }, data: () => clone(data), ref: doc(path) });
   function doc(path) {
     return {
       path, id: path.split('/').pop(),
       collection: name => collection(`${path}/${name}`),
       async get() { await window.__reads(path); return snapshot(path, window.__docs[path]); },
+      onSnapshot: () => () => {}, // the app only waits for the network with it
       async set(data, { merge: keep } = {}) { window.__docs[path] = keep ? merge(window.__docs[path] || {}, clone(data)) : clone(data); },
       async update(data) { merge(window.__docs[path], clone(data)); },
       async delete() { delete window.__docs[path]; },
@@ -64,7 +72,7 @@ function fakeFirebase({ user, docs }) {
   window.firebase = {
     initializeApp() {},
     auth: Object.assign(() => auth, { GoogleAuthProvider: class {} }),
-    firestore: Object.assign(() => db, { FieldPath: { documentId: () => '__name__' }, FieldValue: { serverTimestamp: () => 'now' } }),
+    firestore: Object.assign(() => db, { FieldPath: { documentId: () => '__name__' }, FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...items) => op('add', items), arrayRemove: (...items) => op('remove', items), increment: by => op('increment', by) } }),
   };
 }
 

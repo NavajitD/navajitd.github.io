@@ -173,7 +173,7 @@ test.describe('well and care', () => {
     await page.fill('#bWeight', '72.46');
     await page.fill('#bWaist', '80');
     await page.click('button[onclick="saveBody()"]');
-    await expect.poll(async () => (await dayDoc(page)).body).toMatchObject({ weight: 72.5, waist: 80, hips: null });
+    await expect.poll(async () => (await dayDoc(page)).body).toMatchObject({ weight: 72.5, waist: 80 });
     await expect(page.locator('#tabContent')).toContainText('Overweight'); // 72.5 kg at 170 cm: a BMI of 25.1
 
     await unfold(page);

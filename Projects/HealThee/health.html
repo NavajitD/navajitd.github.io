@@ -28,7 +28,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Health">
-  <link rel="stylesheet" href="/Projects/HealThee/health.css?v=f03aee74">
+  <link rel="stylesheet" href="/Projects/HealThee/health.css?v=efffd7ab">
 
   <!-- Deferred, so they download alongside the page and run in this order.
        The loading animation goes first: it plays while the SDKs download. -->
@@ -39,7 +39,7 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script type="module" src="./gamification/index.js"></script>
   <script defer src="/Projects/shared/kit.js?v=25506a3d"></script>
-  <script defer src="/Projects/HealThee/health.js?v=31d803a1"></script>
+  <script defer src="/Projects/HealThee/health.js?v=0d12e3cd"></script>
 </head>
 
 <body>
@@ -161,6 +161,7 @@
       <div class="date-label" id="dateLabel"></div>
       <button onclick="shiftDate(1)">next →</button>
     </div>
+    <p id="dayNotice" role="status" hidden>Offline. This day may be missing entries. What you log is added to them.</p>
     <div id="nudgeBar"></div>
     <div id="tabContent"></div>
   </main>

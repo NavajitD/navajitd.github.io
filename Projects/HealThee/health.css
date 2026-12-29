@@ -1125,6 +1125,7 @@ header {
 }
 
 /* In-app nudge bar (dismissible reminders shown on open) */
+#dayNotice { margin: .4rem 1rem .6rem; padding: .5rem .7rem; border-radius: 8px; background: var(--hover); color: var(--muted); font-size: .72rem; }
 #nudgeBar { padding: 0 1rem; margin-top: .4rem; display: flex; flex-direction: column; gap: .4rem; }
 #nudgeBar:empty { display: none; }
 .nudge {
