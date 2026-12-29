@@ -2,10 +2,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { APPS, createHandler, MAX_PER_HOUR } from '../../server/llm/functions/handler.js';
-import { createProviders } from '../../server/llm/functions/providers.js';
+import { createProviders, KINDS } from '../../server/llm/functions/providers.js';
 
 const tokenFor = (aud, uid = 'u1') => `h.${Buffer.from(JSON.stringify({ aud, uid })).toString('base64url')}.s`;
-const GOOD = { prompt: 'hi', provider: 'groq', model: 'llama-3.1-8b-instant' };
+const GOOD = { prompt: 'hi', model: 'llama-3.1-8b-instant' };
 
 // A proxy whose provider answers `answer`; ask() resolves to { status, body }.
 function proxy({ answer = { choices: [{ message: { content: 'yes' } }] }, status = 200, verify, now } = {}) {
@@ -64,7 +64,7 @@ describe('who may ask', () => {
 describe('what may be asked', () => {
   test('only the models the apps use', async () => {
     const { ask, sent } = proxy();
-    for (const wrong of [{ provider: 'openrouter' }, { provider: undefined }, { provider: 'constructor' }, { provider: '__proto__' }, { model: 'gpt-oss-120b' }, { model: undefined }]) {
+    for (const wrong of [{ model: 'openai/gpt-6' }, { model: undefined }, { model: 'constructor' }, { model: '__proto__' }, { model: { a: 1 } }]) {
       assert.equal((await ask({ ...GOOD, ...wrong })).status, 400, JSON.stringify(wrong));
     }
     assert.equal(sent.length, 0);
@@ -77,9 +77,8 @@ describe('what may be asked', () => {
     assert.equal(models.size, 4);
     for (const model of models) {
       const { ask, sent } = proxy();
-      const provider = model.startsWith('gpt') ? 'cerebras' : 'groq';
-      assert.equal((await ask({ ...GOOD, provider, model })).status, 200, model);
-      assert.equal(sent[0].key, `Bearer ${provider}-key`);
+      assert.equal((await ask({ ...GOOD, model })).status, 200, model);
+      assert.equal(sent[0].key, 'Bearer groq-key');
     }
   });
 
@@ -98,12 +97,13 @@ describe('what may be asked', () => {
     const { ask, sent } = proxy();
     await ask({ ...GOOD, system: 'be brief', isJson: true, max_tokens: 1e6 });
     assert.deepEqual(sent[0], {
-      url: 'https://api.groq.com/openai/v1/chat/completions', key: 'Bearer groq-key', model: GOOD.model, temperature: 0.1, max_tokens: 4096,
+      url: 'https://api.groq.com/openai/v1/chat/completions', key: 'Bearer groq-key', model: 'openai/gpt-oss-20b', temperature: 0.1, max_tokens: 5120, reasoning_effort: 'low',
       messages: [{ role: 'system', content: 'be brief' }, { role: 'user', content: 'hi' }], response_format: { type: 'json_object' },
     });
     await ask({ ...GOOD, base64Image: 'data:image/jpeg;base64,AAAA' });
     assert.deepEqual(sent[1].messages, [{ role: 'user', content: [{ type: 'text', text: 'hi' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAAA' } }] }]);
-    assert.ok(!('max_tokens' in sent[1]) && !('response_format' in sent[1]));
+    assert.equal(sent[1].model, 'qwen/qwen3.8-27b');
+    assert.ok(!('response_format' in sent[1]));
   });
 });
 
@@ -129,9 +129,9 @@ test('when nobody answers, the apps get a status they act on and no internals', 
 }));
 
 describe('asking the providers', () => {
-  const REQUEST = { provider: 'groq', model: 'llama-3.1-8b-instant', messages: [{ role: 'user', content: 'hi' }], isJson: true };
+  const REQUEST = { kind: 'small', messages: [{ role: 'user', content: 'hi' }], isJson: true };
   // `replies(name, key, model)` gives a status, or throws. Resolves to who was asked.
-  const providers = (replies, { now, env = { GROQ_API_KEYS: 'g1, g2\ng3', OPENROUTER_API_KEYS: 'o1', CEREBRAS_API_KEYS: 'c1' } } = {}) => {
+  const providers = (replies, { now, blank, env = { GROQ_API_KEYS: 'g1, g2\ng3', OPENROUTER_API_KEYS: 'o1', CEREBRAS_API_KEYS: 'c1' } } = {}) => {
     let asked = [], bodies = [];
     const complete = createProviders({
       env, ...(now && { now }),
@@ -139,7 +139,7 @@ describe('asking the providers', () => {
         const key = headers.Authorization.slice(7), { model } = JSON.parse(body);
         asked.push(key); bodies.push(JSON.parse(body));
         const status = replies(key, model);
-        return Response.json(status === 200 ? { choices: [{ message: { content: key } }] } : { error: { message: `no from ${key}` } }, { status });
+        return Response.json(status === 200 ? { choices: [{ message: { content: key === blank ? ' ' : key } }] } : { error: { message: `no from ${key}` } }, { status });
       },
     });
     return async request => {
@@ -155,7 +155,7 @@ describe('asking the providers', () => {
   });
 
   test('a refused, busy or silent key gives way to the next, which is then kept', quiet(async () => {
-    for (const refusal of [401, 403, 429, 500, 'silence']) {
+    for (const refusal of [401, 402, 403, 429, 500, 'silence']) {
       const ask = providers(key => { if (key !== 'g1') return 200; if (refusal === 'silence') throw new TypeError('fetch failed'); return refusal; });
       assert.deepEqual((await ask()).asked, ['g1', 'g2'], String(refusal));
       assert.deepEqual((await ask()).asked, ['g2'], String(refusal));
@@ -175,8 +175,25 @@ describe('asking the providers', () => {
     const { answer, asked, bodies } = await providers(key => key.startsWith('g') ? 429 : 200)();
     assert.equal(answer, 'o1');
     assert.deepEqual(asked, ['g1', 'g2', 'g3', 'o1']);
-    assert.equal(bodies.at(-1).model, 'meta-llama/llama-3.3-70b-instruct');
-    assert.ok(bodies[0].response_format && !bodies.at(-1).response_format, 'only Groq is asked for JSON mode');
+    assert.equal(bodies.at(-1).model, 'openai/gpt-oss-20b');
+    assert.deepEqual(bodies.at(-1).reasoning, { effort: 'low' });
+  }));
+
+  test('a model that only thought, and answered nothing, gives way to the next', quiet(async () => {
+    assert.equal((await providers(() => 200, { blank: 'g1' })()).answer, 'g2');
+  }));
+
+  // In 2026 Groq and OpenRouter shut these down, and Cerebras began to charge.
+  test('no retired model is asked for, whatever the apps call it', quiet(async () => {
+    const RETIRED = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-3.2-11b-vision-instruct'];
+    for (const kind of KINDS) {
+      const { bodies } = await providers(() => 503)({ kind });
+      assert.ok(bodies.length >= 4, kind);
+      for (const { model } of bodies) assert.ok(!RETIRED.includes(model), model);
+    }
+    const { ask, sent } = proxy();
+    for (const model of RETIRED.slice(0, 3)) assert.equal((await ask({ ...GOOD, model })).status, 200, model);
+    assert.deepEqual(sent.map(request => request.model), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
   }));
 
   test('a request no key can help goes to the next provider at once', quiet(async () => {
@@ -184,15 +201,16 @@ describe('asking the providers', () => {
   }));
 
   test('a photo goes only to models that see', quiet(async () => {
-    const { answer, bodies } = await providers(() => 404)({ hasImage: true, model: 'meta-llama/llama-4-scout-17b-16e-instruct' });
+    const { answer, bodies } = await providers(() => 404)({ kind: 'image' });
     assert.equal(answer.status, 404);
-    assert.deepEqual(bodies.map(b => b.model), ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-3.2-11b-vision-instruct']);
+    assert.deepEqual(bodies.map(b => b.model), ['qwen/qwen3.8-27b', 'qwen/qwen3.8-27b']);
   }));
 
-  test('the one asked for comes first, and a provider without keys is passed over', quiet(async () => {
-    const indic = { provider: 'cerebras', model: 'gpt-oss-120b' };
-    assert.deepEqual((await providers(key => key === 'o1' ? 200 : 503)(indic)).asked, ['c1', 'g1', 'g2', 'g3', 'o1']);
+  test('a provider without keys is passed over, and the first failure is the one told', quiet(async () => {
+    const { answer, asked } = await providers(key => key === 'c1' ? 402 : 429)();
+    assert.deepEqual(asked, ['g1', 'g2', 'g3', 'o1', 'c1']);
+    assert.equal(answer.status, 429);
     assert.deepEqual((await providers(() => 503, { env: { CEREBRAS_API_KEYS: 'c1' } })()).asked, ['c1']);
-    assert.match((await providers(() => 200, { env: {} })()).answer.message, /No provider has a key/);
+    assert.match((await providers(() => 200, { env: {} })()).answer.message, /No key/);
   }));
 });

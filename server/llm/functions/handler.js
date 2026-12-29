@@ -1,15 +1,20 @@
 // The AI proxy: it holds the providers' keys, so it answers only signed-in
-// users of the two apps, only for the models they use, and only so often.
+// users of the two apps, only so much, and only so often.
 //
-// POST { prompt, system, provider, model, isJson, base64Image, max_tokens }
+// POST { prompt, system, model, isJson, base64Image, max_tokens }
 //      Authorization: Bearer <Firebase ID token>
 //   → { content } or { error }
 
 export const APPS = ['expense-tracker-navajitd', 'healthee-7e468'];
 
-const MODELS = {
-  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'meta-llama/llama-4-scout-17b-16e-instruct'],
-  cerebras: ['gpt-oss-120b'],
+// What the apps call a model → the kind of model it stands for. The names are
+// of models since retired: which one answers is decided in providers.js, so an
+// app somebody opened a year ago still works.
+const KIND_OF = {
+  'llama-3.3-70b-versatile': 'large',
+  'gpt-oss-120b': 'large',
+  'llama-3.1-8b-instant': 'small',
+  'meta-llama/llama-4-scout-17b-16e-instruct': 'image',
 };
 export const MAX_PER_HOUR = 150;       // for one user; logging one food takes up to 4
 const MAX_TEXT = 60_000;               // characters, prompt and instructions together
@@ -25,16 +30,16 @@ function audienceOf(token) {
   try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).aud; } catch { return null; }
 }
 
-function checkedRequest({ prompt, system = '', provider, model, isJson, base64Image, max_tokens }) {
+function checkedRequest({ prompt, system = '', model, isJson, base64Image, max_tokens }) {
   const isText = v => typeof v === 'string';
   if (!isText(prompt) || !prompt || !isText(system)) throw new Refusal(400, 'prompt is required');
   if (prompt.length + system.length > MAX_TEXT) throw new Refusal(413, 'That is too long');
   if (base64Image && (!isText(base64Image) || !/^data:image\/[\w.+-]+;base64,/.test(base64Image))) throw new Refusal(400, 'base64Image must be an image data URL');
   if (base64Image && base64Image.length > MAX_IMAGE) throw new Refusal(413, 'That image is too large');
-  if (!Object.hasOwn(MODELS, provider ?? '') || !MODELS[provider].includes(model)) throw new Refusal(400, 'Unknown provider or model');
+  if (!Object.hasOwn(KIND_OF, model ?? '')) throw new Refusal(400, 'Unknown model');
 
   return {
-    provider, model, isJson: !!isJson, hasImage: !!base64Image,
+    kind: base64Image ? 'image' : KIND_OF[model], isJson: !!isJson,
     messages: [
       ...(system ? [{ role: 'system', content: system }] : []),
       { role: 'user', content: base64Image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: base64Image } }] : prompt },

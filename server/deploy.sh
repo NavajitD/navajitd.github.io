@@ -21,6 +21,15 @@ other_callers() {
   grep -v '^https://navajitd\.github\.io' <<< "$callers" | grep . | sort | uniq -c || true
 }
 
+# Asks each AI model the function uses. Providers retire them.
+check_models() {
+  local provider
+  for provider in GROQ OPENROUTER CEREBRAS; do
+    export "${provider}_API_KEYS=$(gcloud secrets versions access latest --secret "${provider}_API_KEYS" --project numo-3984a)"
+  done
+  node llm/check.mjs
+}
+
 done_any=
 if can_reach numo-3984a; then
   others=$(other_callers)
@@ -30,6 +39,7 @@ if can_reach numo-3984a; then
     read -rp "Deploy it anyway? [y/N] " answer
     [ "$answer" = y ] || { echo "Nothing deployed."; exit 1; }
   fi
+  (check_models) || { echo "Nothing deployed."; exit 1; }
   npm ci --prefix llm/functions --no-audit --no-fund
   deploy llm numo-3984a functions:llm
   done_any=1
