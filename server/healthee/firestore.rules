@@ -17,12 +17,13 @@ service cloud.firestore {
     match /metadata/stats {
       allow get: if request.auth != null;
       allow create, update: if request.auth != null
-        && request.resource.data.keys().hasOnly(['userCount'])
+        && changedKeys().hasOnly(['userCount'])
         && ((!hasAccount() && willHaveAccount() && countAfter() == countBefore() + 1 && countAfter() <= 25)
           || (hasAccount() && !willHaveAccount() && countAfter() == countBefore() - 1 && countAfter() >= 0)
           || (hasAccount() && !willHaveAccount() && countBefore() == 0 && countAfter() == 0));
     }
 
+    function changedKeys() { return request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys(); }
     function isUser(uid) { return request.auth != null && request.auth.uid == uid; }
     function me() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function stats() { return /databases/$(database)/documents/metadata/stats; }

@@ -97,6 +97,12 @@ for (const [app, projectId, max, records] of [
       await assertFails(deleteDoc(stats(me)));
     });
 
+    test('other fields beside the count don\'t get in the way, and can\'t be changed', async () => {
+      await given({ 'metadata/stats': { userCount: 1, note: 'x' } });
+      await assertFails(runTransaction(me, async tx => { await tx.get(stats(me)); tx.set(doc(me, 'users/me'), {}); tx.set(stats(me), { userCount: 2, note: 'y' }, { merge: true }); }));
+      await assertSucceeds(join(me, 'me', 2));
+    });
+
     test('nothing exists outside those paths', async () => {
       await assertFails(getDoc(doc(me, 'metadata/other')));
       await assertFails(setDoc(doc(me, 'anything/else'), { a: 1 }));
