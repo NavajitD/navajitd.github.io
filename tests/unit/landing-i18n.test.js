@@ -54,9 +54,38 @@ test('typing steps by grapheme, so no step starts with a vowel sign or virama', 
   }
 });
 
-test('Anek Bangla and Anek Devanagari load with the page and are scoped by lang', () => {
-  assert.match(html, /family=Anek\+Bangla:wdth,wght@75\.\.125,400\.\.700/);
-  assert.match(html, /family=Anek\+Devanagari:wdth,wght@75\.\.125,400\.\.700/);
+const head = html.slice(0, html.indexOf('</head>'));
+const fontUrls = [...head.matchAll(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/g)]
+  .map(m => new URL(m[1].replace(/&amp;/g, '&')));
+
+test('the page itself loads only the letters the Bengali and Hindi greetings use', () => {
+  const anek = fontUrls.filter(u => /Anek/.test(u.search));
+  assert.equal(anek.length, 1);
+  assert.deepEqual(anek[0].searchParams.getAll('family'), ['Anek Bangla:wght@400;600', 'Anek Devanagari:wght@400;600']);
+  // Changed a greeting or a "Read on" label? Its letters must be in this link too.
+  const text = new Set(anek[0].searchParams.get('text'));
+  for (const l of ['bn', 'hi']) {
+    for (const c of I18N[l].greeting + I18N[l].readOn) assert.ok(text.has(c), `${l}: ${JSON.stringify(c)} is missing from the font link`);
+  }
   assert.match(html, /:lang\(bn\) \{ font-family: "Anek Bangla", var\(--font-sans\); \}/);
   assert.match(html, /:lang\(hi\) \{ font-family: "Anek Devanagari", var\(--font-sans\); \}/);
+});
+
+test('no font is asked for with a width axis, which nothing here uses and which triples the file', () => {
+  assert.doesNotMatch(html, /wdth/);
+});
+
+test('Inconsolata has a stand-in of the same size, so its arrival moves nothing', () => {
+  const face = html.match(/@font-face \{\s*font-family: "Inconsolata Fallback";[^}]+\}/);
+  assert.ok(face);
+  assert.match(face[0], /size-adjust: 83\.3%/);
+  assert.match(html, /--font-sans: "Inconsolata", "Inconsolata Fallback", monospace;/);
+});
+
+test('the page has one main landmark, around the intro and the experience', () => {
+  assert.equal(html.match(/<main>/g)?.length, 1);
+  const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
+  assert.match(main, /<section class="intro">/);
+  assert.match(main, /<section id="experience">/);
+  assert.doesNotMatch(main, /<header>|<footer>/);
 });
