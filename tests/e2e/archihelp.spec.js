@@ -201,6 +201,7 @@ test.describe('ArchiHelp', () => {
     await page.getByRole('radio', { name: 'Quick' }).click();
     await page.getByRole('button', { name: /Generate options/ }).click();
     await expect(page.locator('.ccard[data-option]').first()).toBeVisible({ timeout: 150000 });
+    await expect(page.locator('.cat-head .spin')).toHaveCount(0, { timeout: 90000 }); // more are added until it ends
     const n = await page.locator('.ccard[data-option]').count();
     expect(n).toBeGreaterThanOrEqual(5);
     const passing = await page.locator('.ccard[data-option] .badge.ok').count();

@@ -124,6 +124,7 @@ describe('categoryRecentTrend', () => {
       { category: 'Groceries', amount: 1200, date: { toDate: () => new Date(2026, 9, 15) } },
     ];
     app.ctx.getCollection = () => ({ orderBy() { return this; }, get: async () => ({ docs: stored.map((e, i) => ({ id: String(i), data: () => e })) }) });
+    app.t.setCurrentUser({ uid: 'u1' });
     await app.ctx.loadExpenses();
     const t = plain(app.ctx.categoryRecentTrend('Groceries'));
     assert.equal(t.prevTotal, 1000);

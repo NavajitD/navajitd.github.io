@@ -47,7 +47,8 @@ test('a second toast gets its full time', () => {
 });
 
 describe('requestLLM', () => {
-  const answer = res => kit({ fetch: async () => res }).ctx;
+  const signedOut = { auth: () => ({ currentUser: null }) };
+  const answer = res => kit({ fetch: async () => res, firebase: signedOut }).ctx;
   const ok = content => ({ ok: true, json: async () => ({ content }) });
 
   test('finds the JSON inside a fenced or chatty reply', async () => {
@@ -57,6 +58,15 @@ describe('requestLLM', () => {
 
   test('reports a reply that is not JSON', async () => {
     await assert.rejects(answer(ok('no idea')).requestLLM({ prompt: 'x' }), err => err.badJson === true);
+  });
+
+  test('says who is asking, and sends nothing in place of a token when signed out', async () => {
+    const headers = [];
+    const fetch = async (_, options) => { headers.push(options.headers.Authorization); return ok('{}'); };
+    const as = currentUser => kit({ fetch, firebase: { auth: () => ({ currentUser }) } }).ctx;
+    await as({ getIdToken: async () => 'my-token' }).requestLLM({ prompt: 'x' });
+    await as(null).requestLLM({ prompt: 'x' });
+    assert.deepEqual(headers, ['Bearer my-token', undefined]);
   });
 
   test('reports the proxy’s status and message, also when the body isn’t JSON', async () => {
@@ -124,13 +134,13 @@ describe('startDictation', () => {
 });
 
 test('deleting an account with more than 500 records takes several batches, the user last', async () => {
-  const batches = [];
+  const batches = [], steps = [];
   const db = {
     collection: name => ({ doc: id => ({ path: `${name}/${id}`, collection: sub => ({ get: async () => ({ docs: Array.from({ length: 1100 }, (_, i) => ({ ref: { path: `${sub}/${i}` } })) }) }) }) }),
-    batch: () => { const b = []; batches.push(b); return { delete: ref => b.push(ref.path), commit: async () => {} }; },
-    runTransaction: async () => {},
+    batch: () => { const b = []; batches.push(b); return { delete: ref => b.push(ref.path), commit: async () => { steps.push('batch'); } }; },
+    runTransaction: run => run({ get: async () => ({ exists: true, data: () => ({ userCount: 3 }) }), delete: ref => steps.push(`delete ${ref.path}`), set: (ref, data) => steps.push(`${ref.path} ${data.userCount}`) }),
   };
   await kit({ firebase: { firestore: () => db } }).ctx.deleteUserData('u1', ['expenses']);
-  assert.deepEqual(batches.map(b => b.length), [500, 500, 101]);
-  assert.equal(batches.at(-1).at(-1), 'users/u1');
+  assert.deepEqual(batches.map(b => b.length), [500, 500, 100]);
+  assert.deepEqual(steps, ['batch', 'batch', 'batch', 'delete users/u1', 'metadata/stats 2']);
 });

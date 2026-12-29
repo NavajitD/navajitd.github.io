@@ -13,3 +13,6 @@ _site/
 *service-account*.json
 *-sa.json
 secrets/
+
+# Firebase emulator logs
+*-debug.log

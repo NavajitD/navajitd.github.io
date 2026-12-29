@@ -156,6 +156,16 @@ export function createApp({ captureTimers = false } = {}) {
     enablePersistence: () => ({ catch: () => {} }),
     collection: () => colRef,
     waitForPendingWrites: () => Promise.resolve(),
+    // Each change goes to its document at once; commit() waits for them all.
+    batch() {
+      const writes = [];
+      return {
+        set: (ref, ...args) => { writes.push(ref.set(...args)); },
+        update: (ref, ...args) => { writes.push(ref.update(...args)); },
+        delete: ref => { writes.push(ref.delete()); },
+        commit: () => Promise.all(writes),
+      };
+    },
     runTransaction: async fn => fn({
       get: async () => ({ exists: true, data: () => ({ userCount: txState.userCount }) }),
       set: (ref, data, opts) => { txWrites.push({ data, opts }); },

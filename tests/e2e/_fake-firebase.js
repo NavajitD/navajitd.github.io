@@ -48,7 +48,7 @@ function fakeFirebase({ user, docs }) {
     },
     async runTransaction(run) {
       const jobs = [];
-      const result = await run({ get: ref => ref.get(), set: (ref, ...args) => jobs.push(() => ref.set(...args)) });
+      const result = await run({ get: ref => ref.get(), delete: ref => jobs.push(() => ref.delete()), set: (ref, ...args) => jobs.push(() => ref.set(...args)) });
       for (const job of jobs) await job();
       return result;
     },
