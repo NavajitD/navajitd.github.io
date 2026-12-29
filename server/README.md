@@ -19,6 +19,10 @@ secrets `GROQ_API_KEYS`, `OPENROUTER_API_KEYS` and `CEREBRAS_API_KEYS`. A
 function keeps the version of a secret it was deployed with, so deploy again
 after changing one.
 
+Providers retire models. The deploy asks each model first, and stops if some
+requests would have none. When AI fails in the apps, run it again: it prints
+which model or key is at fault. The models are in `llm/functions/providers.js`.
+
 `healtheeLLM` is a Firebase codebase of its own, `llm`, so deploying Numo leaves
 it alone, provided Numo's source no longer has a copy. Remove that copy only
 after deploying from here: before, Firebase would take it for a deleted

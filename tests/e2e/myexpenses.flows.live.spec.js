@@ -121,7 +121,7 @@ test.describe('entering an expense', () => {
     const { page } = await open(browser, { ai: request => { asked.push(request); return { name: 'Pharmacy', amount: 210 }; } });
     await page.setInputFiles('#imageCapture', PHOTO);
     await expect(page.locator('#expName')).toHaveValue('Pharmacy');
-    expect(asked[0].model).toContain('llama-4');
+    expect(asked[0].model).toBe('qwen/qwen3.8-27b');
     expect(asked[0].messages.at(-1).content[1].image_url.url).toMatch(/^data:image\/jpeg;base64,/);
   });
 
