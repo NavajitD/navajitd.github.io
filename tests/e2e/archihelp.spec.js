@@ -197,7 +197,9 @@ test.describe('ArchiHelp', () => {
       await expect(page.locator('.wz-main h2')).toHaveText(step);
     }
     await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page.locator('.wz-main .note.ok')).toContainText('skeletons to search');
+    // A search through every arrangement: seconds of work on a slow machine.
+    await expect(page.locator('.wz-main .note')).toContainText('skeletons to search', { timeout: 30000 });
+    await expect(page.locator('.wz-main .note')).toHaveClass(/ok/);
     await page.getByRole('radio', { name: 'Quick' }).click();
     await page.getByRole('button', { name: /Generate options/ }).click();
     await expect(page.locator('.ccard[data-option]').first()).toBeVisible({ timeout: 150000 });
