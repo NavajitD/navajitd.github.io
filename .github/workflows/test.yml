@@ -42,13 +42,17 @@ jobs:
       - run: npm run test:rules
 
   browser:
-    name: Browser (${{ matrix.part }} of 3)
+    name: Browser (${{ matrix.part }})
     runs-on: ubuntu-24.04 # Playwright supports a new Ubuntu only some time after it is "latest"
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        include:
+          # Its layout search uses every core, up to a time limit: one at a time.
+          - { part: ArchiHelp, tests: 'archihelp --workers=1' }
+          - { part: the rest 1 of 2, tests: '--grep-invert="archihelp[a-z-]*\.spec" --shard=1/2' }
+          - { part: the rest 2 of 2, tests: '--grep-invert="archihelp[a-z-]*\.spec" --shard=2/2' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,11 +65,11 @@ jobs:
           key: emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --shard=${{ matrix.part }}/3
+      - run: npm run test:e2e -- ${{ matrix.tests }}
       - name: Keep what failed, to look at
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: failures-${{ matrix.part }}
+          name: failures ${{ matrix.part }}
           path: test-results
           retention-days: 7
