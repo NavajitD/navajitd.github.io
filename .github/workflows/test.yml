@@ -64,7 +64,12 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: browser-${{ hashFiles('package-lock.json') }}
+      - name: Install the browser (a stalled download is tried again)
+        run: for i in 1 2 3; do timeout -k 5 120 npx playwright install --with-deps chromium && exit; done; exit 1
       - run: npm run test:e2e -- ${{ matrix.tests }}
       - name: Keep what failed, to look at
         if: failure()
