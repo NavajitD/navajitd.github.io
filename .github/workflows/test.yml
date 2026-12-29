@@ -64,7 +64,14 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: emulators-${{ hashFiles('package-lock.json') }}
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: browser-${{ hashFiles('package-lock.json') }}
+      # Not --with-deps: GitHub's machine has the libraries, and fetching them
+      # again from Ubuntu once took ten minutes.
+      - run: npx playwright install chromium
+        timeout-minutes: 4
       - run: npm run test:e2e -- ${{ matrix.tests }}
       - name: Keep what failed, to look at
         if: failure()
