@@ -10,10 +10,12 @@ const APPS = [
 const cacheNames = page => page.evaluate(() => caches.keys());
 
 // Opens the page and waits until its worker is in charge and has stored the page.
+// A worker that replaces an old version reloads the page once, which can cut a
+// check short: that one counts as "not yet".
 async function install(page, app) {
   await page.goto(app.page, { waitUntil: 'load' });
   await expect.poll(() => page.evaluate(async ({ cache, page }) =>
-    !!navigator.serviceWorker.controller && !!await (await caches.open(cache)).match(page), app), { timeout: 20000 }).toBe(true);
+    !!navigator.serviceWorker.controller && !!await (await caches.open(cache)).match(page), app).catch(() => false), { timeout: 20000 }).toBe(true);
 }
 
 for (const app of APPS) {
