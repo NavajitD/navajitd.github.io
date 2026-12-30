@@ -623,7 +623,7 @@ function emptyDay() {
     supplementChecks: {}, exerciseChecks: {}, skincareChecks: {}, haircareChecks: {},
     pelvicChecks: {}, flexChecks: {}, delightChecks: {}, warmupChecks: {}, cooldownChecks: {},
     sleep: { bedtime: "", wakeup: "", hours: 0 },
-    body: { weight: null, bodyFat: null, waist: null, shoulders: null, skeletalMuscle: null, visceralFat: null },
+    body: { weight: null, bodyFat: null, waist: null, shoulders: null, hips: null, skeletalMuscle: null, visceralFat: null },
     wildcardName: "", chatHistory: [],
     rev: 0, updatedAt: ""
   };
@@ -1214,7 +1214,8 @@ onSignInChange(async user => {
 // Puts everything of the last user away.
 function closeSession() {
   clearTimeout(saveTimer);
-  pendingSave = userProfile = selectedDate = dayData = openingDate = null;
+  pendingSave = userProfile = selectedDate = dayData = storedDay = openingDate = null;
+  stopWaiting();
   eventsData = [];
   showApp(false);
   ["capScreen", "onboardScreen"].forEach(id => { document.getElementById(id).style.display = "none"; });
@@ -1253,7 +1254,64 @@ function dayRef(dateKey) { return userDoc(currentUser.uid).collection("days").do
 async function loadDays(from, to) {
   const id = firebase.firestore.FieldPath.documentId();
   const snap = await userDoc(currentUser.uid).collection("days").where(id, ">=", from).where(id, "<=", to).get();
-  return Object.fromEntries(snap.docs.map(doc => [doc.id, { ...emptyDay(), ...doc.data() }]));
+  return Object.fromEntries(snap.docs.map(doc => [doc.id, dayFrom(doc.data())]));
+}
+
+const isMap = x => !!x && typeof x === 'object' && !Array.isArray(x);
+
+// A stored day, complete. Two devices can each have stored their own version of
+// one entry: the last one stands, unless either deleted it.
+function dayFrom(stored) {
+  const day = { ...emptyDay(), ...stored };
+  for (const [key, empty] of Object.entries(emptyDay())) {
+    if (isMap(empty)) day[key] = { ...empty, ...day[key] };
+    if (!Array.isArray(empty) || !Array.isArray(day[key])) continue;
+    const entries = new Map();
+    for (const entry of day[key]) {
+      const id = entry?.id ?? entry;
+      if (!entries.get(id)?.deletedAt) entries.set(id, entry);
+    }
+    const time = entry => +new Date(entry?.ts || entry?.addedAt || 0) || 0;
+    day[key] = [...entries.values()].sort((a, b) => time(a) - time(b));
+  }
+  return day;
+}
+
+// Puts a day on screen. storedDay is that day as last stored, to tell what
+// changed since. dayIsPartial: it did not come from the server, so there may be
+// more in it than the screen shows.
+let storedDay = null, dayIsPartial = false, stopWaiting = () => { };
+function setDay(day, isPartial = false) {
+  dayData = day;
+  storedDay = structuredClone(day);
+  dayIsPartial = isPartial;
+}
+
+// The writes that bring a stored day from `before` to `day`. They name only what
+// changed, so they are right whatever else the stored day has, which this device
+// may never have seen: entries are added or taken out one by one, a total (any
+// number beside the lists) moves by the difference, of a map only the changed
+// keys are set.
+function dayWrites(before, day) {
+  const { arrayUnion, arrayRemove, increment } = firebase.firestore.FieldValue;
+  const text = value => JSON.stringify(value ?? null);
+  const without = (list, others) => { const seen = new Set((others || []).map(text)); return (list || []).filter(x => !seen.has(text(x))); };
+  const removed = {}, changed = {};
+  for (const [key, value] of Object.entries(day)) {
+    const old = before[key];
+    if (text(old) === text(value)) continue;
+    if (Array.isArray(value)) {
+      const out = without(old, value), added = without(value, old);
+      if (out.length) removed[key] = arrayRemove(...out);
+      if (added.length) changed[key] = arrayUnion(...added);
+    } else if (isMap(value)) {
+      const keys = Object.entries(value).filter(([k, v]) => text(old?.[k]) !== text(v));
+      if (keys.length) changed[key] = Object.fromEntries(keys); // an empty map would erase the stored one
+    } else {
+      changed[key] = typeof value === 'number' ? increment(value - num0(old)) : value;
+    }
+  }
+  return [removed, changed].filter(fields => Object.keys(fields).length);
 }
 
 // The day being fetched. The screen, selectedDate and dayData stay on the old
@@ -1264,20 +1322,31 @@ async function loadDay(date = selectedDate) {
   flushSave();
   openingDate = date;
   const shown = dayData, rev = shown?.rev;
-  let data = null;
+  let data = null, isPartial = true;
   try {
     const doc = await dayRef(date).get();
-    data = { ...emptyDay(), ...(doc.exists && doc.data()) };
-  } catch (e) { console.error(e); }
+    data = dayFrom(doc.data());
+    isPartial = doc.metadata.fromCache;
+  } catch (e) { console.error(e); } // offline, and never opened on this device
   if (openingDate !== date) return; // moved on to another day, or signed out
   openingDate = null;
   // Refreshing the day on screen: keep it if it was edited meanwhile, or if the
-  // fetch failed. An empty day in its place would overwrite the real one.
+  // fetch failed.
   if (date === selectedDate && dayData && (!data || dayData !== shown || dayData.rev !== rev)) return;
+  flushSave(); // an edit made meanwhile, on the day that goes
   selectedDate = date;
-  dayData = data || emptyDay();
-  _wkPut(selectedDate, computeTotals(dayData).cal);
+  setDay(data || emptyDay(), isPartial);
+  if (!isPartial) _wkPut(selectedDate, computeTotals(dayData).cal);
   render();
+  stopWaiting();
+  if (isPartial) stopWaiting = whenOnServer(date, () => { if (currentUser && selectedDate === date && !openingDate) loadDay(date); });
+}
+
+// Calls `then` each time the server's version of a day arrives, until stopped.
+function whenOnServer(date, then) {
+  return dayRef(date).onSnapshot({ includeMetadataChanges: true },
+    doc => { if (!doc.metadata.fromCache) then(); },
+    err => console.warn('No updates for this day:', err.code));
 }
 
 function shiftDate(dir) { return loadDay(addDays(openingDate || selectedDate, dir)); }
@@ -1289,7 +1358,7 @@ function saveDay() {
   dayData.rev = (dayData.rev || 0) + 1;
   dayData.updatedAt = new Date().toISOString();
   recompute();
-  _wkPut(selectedDate, computeTotals(dayData).cal);
+  if (!dayIsPartial) _wkPut(selectedDate, computeTotals(dayData).cal);
   if (currentUser) {
     pendingSave = { ref: dayRef(selectedDate), data: dayData };
     clearTimeout(saveTimer);
@@ -1302,10 +1371,18 @@ function saveDay() {
 // Stores a waiting change now: before another day opens or the app goes away.
 function flushSave() {
   if (!pendingSave) return;
-  const { ref, data } = pendingSave;
+  const { ref, data } = pendingSave, before = storedDay;
   pendingSave = null;
   clearTimeout(saveTimer);
-  ref.set(data, { merge: true }).catch(e => console.error("Save failed", e));
+  const batch = db.batch();
+  dayWrites(before, data).forEach(fields => batch.set(ref, fields, { merge: true }));
+  storedDay = structuredClone(data);
+  // Offline this waits, with the change already stored on the device. It fails
+  // only if the server refuses: then the next save tries this one again.
+  batch.commit().catch(e => {
+    console.error("Save failed", e);
+    if (dayData === data) storedDay = before;
+  });
 }
 
 function commitDay(message) {
@@ -1529,7 +1606,7 @@ function addSupplement(inputId) {
 function __htSetState(opts = {}) {
   if (opts.date) selectedDate = opts.date;
   if (opts.tab) currentTab = opts.tab;
-  if (opts.freshDay) dayData = emptyDay();
+  if (opts.freshDay) setDay(emptyDay());
   if (opts.profile !== undefined) userProfile = opts.profile;
   if (opts.hungerLogs) dayData.hungerLogs = opts.hungerLogs;
   if (opts.foods) dayData.foods = opts.foods;
@@ -1986,7 +2063,7 @@ async function showRecentFoods() {
   if (!currentUser) return;
   const box = document.getElementById('cfRecentDishes');
   const nameOf = f => String(f.name).toLowerCase().trim();
-  const days = await Promise.all([-1, -2].map(n => dayRef(addDays(todayStr(), n)).get().then(doc => doc.data(), () => null)));
+  const days = await Promise.all([-1, -2].map(n => dayRef(addDays(todayStr(), n)).get().then(doc => dayFrom(doc.data()), () => null)));
   if (!box.isConnected) return; // closed meanwhile
   const seen = new Set(activeItems(dayData.foods).map(nameOf));
   recentFoods = days.flatMap(day => activeItems(day?.foods)).filter(f => !seen.has(nameOf(f)) && seen.add(nameOf(f))).slice(0, 10);
@@ -2469,6 +2546,7 @@ function render() {
   recompute();
   const isToday = selectedDate === todayStr();
   document.getElementById("dateLabel").textContent = isToday ? "Today · " + fmtDate(selectedDate) : fmtDate(selectedDate);
+  document.getElementById("dayNotice").hidden = !dayIsPartial;
   const content = document.getElementById("tabContent");
   if (currentTab === "fuel") content.innerHTML = renderFuel();
   else if (currentTab === "move") content.innerHTML = renderMove();
@@ -3520,8 +3598,7 @@ Do NOT output JSON. Output regular conversational text only.`;
 
 function appendChat(role, text) {
   if (!dayData) return; // signed out while the answer was on its way
-  const msg = { role, text };
-  dayData.chatHistory = [...(dayData.chatHistory || []), msg];
+  const msg = addItem('chatHistory', 'c', { role, text });
   saveDay();
   Object.keys(CHAT_IDS).forEach(where => {
     const list = chatEl(where, 'messages');
