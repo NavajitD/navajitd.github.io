@@ -16,7 +16,7 @@ function fakeFirebase({ user, docs }) {
   window.__docs = clone(docs || {});
   window.__reads = async () => {};
 
-  const snapshot = (path, data) => ({ id: path.split('/').pop(), exists: data !== undefined, data: () => clone(data), ref: doc(path) });
+  const snapshot = (path, data) => ({ id: path.split('/').pop(), exists: data !== undefined, metadata: { fromCache: false }, data: () => clone(data), ref: doc(path) });
   function doc(path) {
     return {
       path, id: path.split('/').pop(),

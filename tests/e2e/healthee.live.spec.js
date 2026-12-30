@@ -66,6 +66,69 @@ test('logged offline, stored once back online', async ({ browser }) => {
   await expect.poll(async () => active((await day()).waterLogs).length, { timeout: 20000 }).toBe(1);
 });
 
+test('a day saved online is complete when opened again offline', async ({ browser }) => {
+  const { page, context, day } = await open(app, browser, 'alice');
+  await page.click('text=+ 250 ml');
+  await expect.poll(async () => active((await day()).waterLogs).length).toBe(1);
+  await page.waitForTimeout(300);
+  await context.setOffline(true);
+  await page.evaluate(() => shiftDate(-1));
+  await expect(page.locator('#dateLabel')).not.toContainText('Today', { timeout: 15000 });
+  await page.evaluate(() => shiftDate(1));
+  await expect(page.locator('#dateLabel')).toContainText('Today', { timeout: 15000 });
+  await expect(water(page)).toContainText('0.3 /');
+});
+
+// One person's day, changed in two places. Nothing either of them did may go.
+test.describe('two devices, one day', () => {
+  const names = async (device, list, key) => active((await device.day())[list]).map(x => x[key]);
+  const seen = (page, list, key) => page.evaluate(([list, key]) => activeItems(__htDay()[list]).map(x => x[key]), [list, key]);
+  const addFoodOn = (page, name) => page.evaluate(name => { addFood({ name, meal: 'Lunch', cal: 100, protein: 5, carbs: 10, fat: 2, fiber: 1, micros: {} }); }, name);
+
+  test('a day opened offline for the first time, and changed, keeps what was saved for it', async ({ browser }) => {
+    const { page, context, uid } = await open(app, browser, 'alice');
+    const key = await page.evaluate(() => addDays(todayStr(), -1));
+    const saved = async () => app.stored(`users/${uid}/days/${key}`);
+    await app.store({ [`users/${uid}/days/${key}`]: { foods: [{ id: 'f1', name: 'Poha', meal: 'Lunch', cal: 200, deletedAt: '' }], waterLogs: [{ id: 'w1', ml: 500, deletedAt: '' }], sleep: { bedtime: '23:00', wakeup: '07:00', hours: 8 }, wildcardName: 'Swim' } });
+    await context.setOffline(true);
+    await page.evaluate(() => shiftDate(-1));
+    await expect(page.locator('#dateLabel')).not.toContainText('Today', { timeout: 15000 });
+    await page.evaluate(() => addWater(250));
+    await page.waitForTimeout(800);
+    await context.setOffline(false);
+    await expect.poll(async () => active((await saved()).waterLogs).map(l => l.ml).includes(250), { timeout: 20000 }).toBe(true);
+    const day = await saved();
+    expect(active(day.foods).map(f => f.name)).toEqual(['Poha']);
+    expect(active(day.waterLogs).map(l => l.ml)).toEqual([500, 250]);
+    expect(day).toMatchObject({ water: 750, wildcardName: 'Swim', sleep: { hours: 8 } });
+    await expect.poll(() => seen(page, 'foods', 'name')).toEqual(['Poha']);
+  });
+
+  test('a device left open does not undo what another did meanwhile', async ({ browser }) => {
+    const phone = await open(app, browser, 'alice'), laptop = await open(app, browser, 'alice');
+    await addFoodOn(laptop.page, 'Dosa');
+    await expect.poll(() => names(laptop, 'foods', 'name')).toEqual(['Dosa']);
+    await addFoodOn(phone.page, 'Idli');
+    await expect.poll(async () => (await names(phone, 'foods', 'name')).includes('Idli')).toBe(true);
+    expect(await names(phone, 'foods', 'name')).toEqual(['Dosa', 'Idli']);
+    await expect.poll(() => seen(phone.page, 'foods', 'name')).toEqual(['Dosa', 'Idli']);
+  });
+
+  test('what one removes offline stays removed, and what the other adds stays', async ({ browser }) => {
+    const phone = await open(app, browser, 'alice');
+    await addFoodOn(phone.page, 'Dosa');
+    await expect.poll(() => names(phone, 'foods', 'name')).toEqual(['Dosa']);
+    const laptop = await open(app, browser, 'alice');
+    await phone.context.setOffline(true);
+    await phone.page.evaluate(() => { dropItems('foods', () => true); commitDay(); addWater(100); });
+    await addFoodOn(laptop.page, 'Idli');
+    await expect.poll(() => names(laptop, 'foods', 'name')).toEqual(['Dosa', 'Idli']);
+    await phone.context.setOffline(false);
+    await expect.poll(() => names(phone, 'waterLogs', 'ml'), { timeout: 20000 }).toEqual([100]);
+    expect(await names(phone, 'foods', 'name')).toEqual(['Idli']);
+  });
+});
+
 test('a food estimated by the AI proxy', async ({ browser }) => {
   const { page, day, aiStatuses } = await open(app, browser, 'alice', { ai: () => ({ name: 'Dosa', cal: 250, protein: 6, carbs: 40, fat: 8, fiber: 2, micros: { iron: 1 } }) });
   await page.click('text=+ custom');

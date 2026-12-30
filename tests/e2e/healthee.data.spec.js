@@ -71,6 +71,8 @@ test.describe('sign-in', () => {
   });
 });
 
+const activeMl = logs => (logs || []).filter(l => !l.deletedAt).map(l => l.ml);
+
 test.describe('one day at a time', () => {
   test('an edit made just before changing the day is saved on its own day', async ({ page }) => {
     await open(page);
@@ -119,6 +121,70 @@ test.describe('one day at a time', () => {
     await page.waitForTimeout(800);
     expect((await stored(page, 'users/u1/days/2026-08-03')).foods.map(f => f.name)).toEqual(['Poha']);
     await expect(page.locator('#tabContent')).toContainText('Poha');
+  });
+
+  test('a change made without a connection survives closing the app', async ({ page }) => {
+    const KEY = 'users/u1/days/2026-08-03';
+    await open(page, { today: '2026-08-03T12:00:00', docs: { [KEY]: { foods: [food('Poha')], wildcardName: 'Swim' } } });
+    await page.evaluate(async key => {
+      window.__reads = async path => { if (path === key) throw new Error('offline'); };
+      selectedDate = null; dayData = null; // as if opened without a connection
+      await loadDay(todayStr());
+      addWater(100);
+    }, KEY);
+    await page.waitForTimeout(800);
+    expect((await stored(page, KEY)).waterLogs).toBeUndefined();
+    await page.reload(); // with a connection again
+    await expect.poll(async () => activeMl((await stored(page, KEY)).waterLogs)).toEqual([100]);
+    expect(await stored(page, KEY)).toMatchObject({ wildcardName: 'Swim', foods: [{ name: 'Poha' }], water: 100 });
+    await expect(page.locator('#tabContent')).toContainText('Poha');
+    await expect(page.locator('.water-head')).toContainText('0.1 /');
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('HT_unsent')))).toEqual([]);
+  });
+
+  test('a change undone while the first one is being sent stays undone', async ({ page }) => {
+    const KEY = 'users/u1/days/2026-08-03';
+    await open(page, { today: '2026-08-03T12:00:00', docs: { [KEY]: { wildcardName: 'Swim' } } });
+    await page.evaluate(async () => {
+      window.__reads = () => new Promise(done => setTimeout(done, 200));
+      dayData.wildcardName = 'Run'; saveDay(); sendUnsent();
+      await new Promise(done => setTimeout(done, 50));
+      dayData.wildcardName = 'Swim'; saveDay();
+      await sendUnsent();
+    });
+    expect((await stored(page, KEY)).wildcardName).toBe('Swim');
+    expect(await page.evaluate(() => __htDay().wildcardName)).toBe('Swim');
+  });
+
+  test('a save does not redraw the screen, unless there is news from elsewhere', async ({ page }) => {
+    const KEY = 'users/u1/days/2026-08-03';
+    await open(page, { today: '2026-08-03T12:00:00', docs: { [KEY]: { foods: [food('Poha')] } } });
+    const mark = () => page.evaluate(() => { document.getElementById('tabContent').firstElementChild.dataset.mark = '1'; });
+    const isMarked = () => page.evaluate(() => !!document.querySelector('#tabContent [data-mark]'));
+    await page.evaluate(() => addWater(100));
+    await mark();
+    await expect.poll(async () => activeMl((await stored(page, KEY)).waterLogs)).toEqual([100]);
+    await page.waitForTimeout(200);
+    expect(await isMarked()).toBe(true);
+    await page.evaluate(([key, extra]) => { window.__docs[key].foods.push(extra); addWater(50); }, [KEY, food('Dosa')]);
+    await mark();
+    await expect(page.locator('#tabContent')).toContainText('Dosa');
+    expect(await isMarked()).toBe(false);
+  });
+
+  test('merging: only what changed here goes into what is stored', async ({ page }) => {
+    await open(page);
+    const merge = (base, mine, stored) => page.evaluate(args => mergeChange(...args), [base, mine, stored]);
+    const a = { id: 'a', name: 'A', deletedAt: '' }, b = { id: 'b', name: 'B', deletedAt: '' }, gone = { ...a, deletedAt: 'x' };
+    expect(await merge([a], [a, b], [a])).toEqual([a, b]);
+    expect(await merge([a], [a, b], [gone])).toEqual([gone, b]); // removed there, untouched here
+    expect(await merge([a], [gone], [{ ...a, name: 'A2' }])).toEqual([{ ...a, name: 'A2', deletedAt: 'x' }]);
+    expect(await merge([], [], [a, b])).toEqual([a, b]);
+    const hi = { role: 'user', text: 'hi' }, yes = { role: 'assistant', text: 'yes' }; // chat has no ids
+    expect(await merge([hi], [hi, yes, hi], [hi])).toEqual([hi, yes, hi]);
+    expect(await merge([hi], [hi, yes], [hi, yes])).toEqual([hi, yes]); // sent before, asked again
+    expect(await merge({ x: { v: true, ts: 1 } }, { x: { v: true, ts: 1 }, y: { v: true, ts: 2 } }, { x: { v: false, ts: 3 } })).toEqual({ x: { v: false, ts: 3 }, y: { v: true, ts: 2 } });
+    expect(await merge({ weight: null, waist: 80 }, { weight: 70, waist: 80 }, { weight: null, waist: 79 })).toEqual({ weight: 70, waist: 79 });
   });
 
   test('a change is stored at once when the app goes away', async ({ page }) => {

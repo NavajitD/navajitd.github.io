@@ -556,8 +556,8 @@ function exSlotLabels(std) {
   return [std, v.none && v.none[0], v.alt && v.alt[0]].filter(Boolean);
 }
 // Which variant of this slot (if any) is checked today
-function exDoneLabel(std) {
-  return exSlotLabels(std).find(l => lwwGet(dayData.exerciseChecks, l)) || null;
+function exDoneLabel(std, day = dayData) {
+  return exSlotLabels(std).find(l => lwwGet(day.exerciseChecks, l)) || null;
 }
 // kcal credit for a checked label belonging to a slot
 function exKcalOf(label, std) {
@@ -817,26 +817,27 @@ function computeTotals(d) {
   return t;
 }
 
-function recompute() {
-  dayData.water = activeItems(dayData.waterLogs).reduce((s, l) => s + num0(l.ml), 0);
-  dayData.steps = activeItems(dayData.stepLogs).reduce((s, l) => s + Math.round(num0(l.steps)), 0);
-  const w = num0(dayData.body?.weight);
-  const walk = dayData.steps > 0 ? estimateWalkCal(dayData.steps, w || 70) : 0;
-  const customItems = activeItems(dayData.customExercises);
+// Fills in the sums a day is stored with.
+function recompute(day = dayData, date = selectedDate) {
+  day.water = activeItems(day.waterLogs).reduce((s, l) => s + num0(l.ml), 0);
+  day.steps = activeItems(day.stepLogs).reduce((s, l) => s + Math.round(num0(l.steps)), 0);
+  const w = num0(day.body?.weight);
+  const walk = day.steps > 0 ? estimateWalkCal(day.steps, w || 70) : 0;
+  const customItems = activeItems(day.customExercises);
   const customNeat = customItems.filter(x => x.isNeat).reduce((s, x) => s + num0(x.kcal), 0);
   const customEx = customItems.filter(x => !x.isNeat).reduce((s, x) => s + num0(x.kcal), 0);
   // Exercise kcal from checked workout items — at most one variant per slot
   // counts, using that variant's own kcal, so equipment-mode switches reconcile
   let exKcal = 0;
-  const d = dow(selectedDate);
+  const d = dow(date);
   const wo = getWorkoutPlan()[d];
-  if (wo) wo.exercises.forEach(std => { const dl = exDoneLabel(std); if (dl) exKcal += exKcalOf(dl, std); });
-  (getWarmupPlan()[d] || []).forEach(ex => { if (lwwGet(dayData.warmupChecks, ex.id)) exKcal += num0(ex.kcal); });
-  (getCooldownPlan()[d] || []).forEach(ex => { if (lwwGet(dayData.cooldownChecks, ex.id)) exKcal += num0(ex.kcal); });
-  PELVIC_EXERCISES.forEach(ex => { if (lwwGet(dayData.pelvicChecks, ex.id)) exKcal += num0(ex.kcal); });
-  dayData.neatCal = Math.round(walk + customNeat);
-  dayData.exerciseCal = Math.round(exKcal + customEx);
-  dayData.calBurned = Math.round(dayData.neatCal + dayData.exerciseCal);
+  if (wo) wo.exercises.forEach(std => { const dl = exDoneLabel(std, day); if (dl) exKcal += exKcalOf(dl, std); });
+  (getWarmupPlan()[d] || []).forEach(ex => { if (lwwGet(day.warmupChecks, ex.id)) exKcal += num0(ex.kcal); });
+  (getCooldownPlan()[d] || []).forEach(ex => { if (lwwGet(day.cooldownChecks, ex.id)) exKcal += num0(ex.kcal); });
+  PELVIC_EXERCISES.forEach(ex => { if (lwwGet(day.pelvicChecks, ex.id)) exKcal += num0(ex.kcal); });
+  day.neatCal = Math.round(walk + customNeat);
+  day.exerciseCal = Math.round(exKcal + customEx);
+  day.calBurned = Math.round(day.neatCal + day.exerciseCal);
 }
 
 function estimateWalkCal(steps, kg) {
@@ -1214,7 +1215,9 @@ onSignInChange(async user => {
 // Puts everything of the last user away.
 function closeSession() {
   clearTimeout(saveTimer);
-  pendingSave = userProfile = selectedDate = dayData = openingDate = null;
+  unsent.clear(); // the device keeps its copy until this user is back
+  sent.clear();
+  userProfile = selectedDate = dayData = dayBase = openingDate = null;
   eventsData = [];
   showApp(false);
   ["capScreen", "onboardScreen"].forEach(id => { document.getElementById(id).style.display = "none"; });
@@ -1225,15 +1228,16 @@ function closeSession() {
   closeVoiceLogModal();
 }
 
-function signOut() {
-  flushSave();
+async function signOut() {
+  await Promise.race([sendUnsent(), new Promise(done => setTimeout(done, 2000))]);
   auth.signOut();
 }
 
 function confirmDeleteAccount() {
   return confirmDeletion(async () => {
     clearTimeout(saveTimer);
-    pendingSave = null;
+    forgetUnsent();
+    await sending;
     // Best effort: the account must go even if this one can't be read or deleted.
     await userDoc(currentUser.uid).collection('meta').doc('gamification').delete().catch(() => { });
     await deleteUserData(currentUser.uid, ['days']);
@@ -1249,63 +1253,176 @@ closeOnBackdrop('deleteModal', closeDeleteModal);
    ═══════════════════════════════════════════════════ */
 function dayRef(dateKey) { return userDoc(currentUser.uid).collection("days").doc(dateKey); }
 
-// Every saved day from one date to another, by date.
+// Every day from one date to another, by date, with what is not sent yet.
 async function loadDays(from, to) {
   const id = firebase.firestore.FieldPath.documentId();
   const snap = await userDoc(currentUser.uid).collection("days").where(id, ">=", from).where(id, "<=", to).get();
-  return Object.fromEntries(snap.docs.map(doc => [doc.id, { ...emptyDay(), ...doc.data() }]));
+  const days = Object.fromEntries(snap.docs.map(doc => [doc.id, { ...emptyDay(), ...doc.data() }]));
+  for (const [date, change] of unsent) if (date >= from && date <= to) days[date] = mergeDay(change, days[date] || emptyDay(), date);
+  return days;
 }
+
+/* A day can be changed in two places: on two devices, or here while offline,
+   without even having seen what is stored. So a change is kept as the day
+   before (base) and after (mine), and only the difference goes into what is
+   stored by then. It is on the device until the server has it. */
+
+const isMap = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const inOrder = x => (isMap(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, inOrder(x[k])])) : Array.isArray(x) ? x.map(inOrder) : x);
+const isSame = (a, b) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b));
+const copyOf = x => JSON.parse(JSON.stringify(x));
+
+// A list by id. Old entries without one go by content, and by how many alike.
+function byId(list) {
+  const items = {}, alike = {};
+  for (const item of list) {
+    const key = item?.id || JSON.stringify(item);
+    alike[key] = (alike[key] || 0) + 1;
+    items[alike[key] > 1 ? `${key} ${alike[key]}` : key] = item;
+  }
+  return items;
+}
+
+// `stored` with what changed from base to mine. Where both changed the same
+// thing, mine stays.
+function mergeChange(base, mine, stored) {
+  if (mine === undefined || isSame(base, mine)) return stored;
+  if (Array.isArray(mine) && Array.isArray(stored)) return Object.values(mergeChange(byId(Array.isArray(base) ? base : []), byId(mine), byId(stored)));
+  if (!isMap(mine) || !isMap(stored)) return mine;
+  const merged = { ...stored };
+  for (const key of Object.keys(mine)) merged[key] = mergeChange(isMap(base) ? base[key] : undefined, mine[key], stored[key]);
+  return merged;
+}
+function mergeDay({ base, mine }, stored, date) {
+  const day = copyOf(mergeChange(base, mine, stored));
+  day.rev = Math.max(num0(stored.rev), num0(mine.rev));
+  recompute(day, date);
+  return day;
+}
+
+const unsent = new Map(); // date → { base, mine }
+const sent = new Map(); // date → the day as last stored from here
+const unsentKey = (date, uid = currentUser.uid) => `HT_unsent_${uid}_${date}`;
+
+function keepUnsent(date, change) {
+  unsent.set(date, change);
+  writeStored(unsentKey(date), change);
+}
+function dropUnsent(date) {
+  unsent.delete(date);
+  localStorage.removeItem(unsentKey(date));
+}
+// What this user changed here and closed the app before it was sent.
+function findUnsent() {
+  const prefix = unsentKey('');
+  for (const key of Object.keys(localStorage)) {
+    const change = key.startsWith(prefix) && readStored(key);
+    if (change?.base && change.mine) unsent.set(key.slice(prefix.length), change);
+  }
+}
+function forgetUnsent() { [...unsent.keys()].forEach(dropUnsent); }
+
+let saveTimer = null, sending = Promise.resolve();
+
+// Sends what waits, one change after the other: after a short pause, so a burst
+// of taps is one write, and at once before another day opens or the app goes away.
+function sendUnsent() {
+  clearTimeout(saveTimer);
+  if (!unsent.size) return sending;
+  return sending = sending.then(async () => {
+    const user = currentUser;
+    for (const date of [...unsent.keys()]) {
+      if (!user || currentUser !== user || navigator.onLine === false) return;
+      try { await sendChange(user, date); } catch (e) {
+        console.error("Not saved yet:", e.code || e.message);
+        saveTimer = setTimeout(sendUnsent, 30000);
+        return;
+      }
+    }
+  });
+}
+
+async function sendChange(user, date) {
+  const change = unsent.get(date), ref = userDoc(user.uid).collection("days").doc(date);
+  if (!change) return;
+  const day = await db.runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    const merged = mergeDay(change, { ...emptyDay(), ...(doc.exists && doc.data()) }, date);
+    tx.set(ref, merged, { merge: true });
+    return merged;
+  });
+  ref.get().catch(() => { }); // a transaction leaves the offline copy as it was
+  if (currentUser !== user) { localStorage.removeItem(unsentKey(date, user.uid)); return; }
+  sent.set(date, day);
+
+  const newer = unsent.get(date);
+  if (newer !== change) { // changed again meanwhile: that is still to go
+    if (newer?.base === change.base) {
+      keepUnsent(date, { base: change.mine, mine: newer.mine });
+      if (date === selectedDate) dayBase = change.mine;
+    }
+    return sendChange(user, date);
+  }
+  dropUnsent(date);
+  if (date !== selectedDate || !dayData) return;
+  const isNews = !isSame(day, dayData); // from another device
+  dayData = copyOf(day);
+  dayBase = day;
+  _wkPut(date, computeTotals(day).cal);
+  // Not under somebody's fingers: what they are typing would go.
+  if (isNews && !document.activeElement?.matches('#tabContent :is(input, textarea, select)')) render();
+}
+
+window.addEventListener('online', sendUnsent);
 
 // The day being fetched. The screen, selectedDate and dayData stay on the old
 // day until the new one is here, so an edit in between lands on the day it shows.
 let openingDate = null;
+let dayBase = null; // dayData before the changes that are not sent yet
 
 async function loadDay(date = selectedDate) {
-  flushSave();
+  sendUnsent();
+  sent.delete(date);
   openingDate = date;
   const shown = dayData, rev = shown?.rev;
-  let data = null;
+  let stored = null, isCopy = false;
   try {
     const doc = await dayRef(date).get();
-    data = { ...emptyDay(), ...(doc.exists && doc.data()) };
+    stored = { ...emptyDay(), ...(doc.exists && doc.data()) };
+    isCopy = doc.metadata.fromCache;
   } catch (e) { console.error(e); }
   if (openingDate !== date) return; // moved on to another day, or signed out
   openingDate = null;
+  if (sent.has(date)) { stored = sent.get(date); isCopy = false; } // sent after the read began
   // Refreshing the day on screen: keep it if it was edited meanwhile, or if the
-  // fetch failed. An empty day in its place would overwrite the real one.
-  if (date === selectedDate && dayData && (!data || dayData !== shown || dayData.rev !== rev)) return;
+  // fetch failed.
+  if (date === selectedDate && dayData && (!stored || dayData !== shown || dayData.rev !== rev)) return;
+  let change = unsent.get(date);
+  if (change && stored && !isCopy) {
+    change = { base: stored, mine: mergeDay(change, stored, date) };
+    keepUnsent(date, change);
+  }
   selectedDate = date;
-  dayData = data || emptyDay();
+  dayData = copyOf(change?.mine || stored || emptyDay());
+  dayBase = change?.base || stored || emptyDay(); // never edited, so not a copy
   _wkPut(selectedDate, computeTotals(dayData).cal);
   render();
 }
 
 function shiftDate(dir) { return loadDay(addDays(openingDate || selectedDate, dir)); }
 
-let saveTimer = null, pendingSave = null; // { ref, data }
-
-// Stores the day after a short pause, so a burst of taps is one write.
 function saveDay() {
   dayData.rev = (dayData.rev || 0) + 1;
   dayData.updatedAt = new Date().toISOString();
   recompute();
   _wkPut(selectedDate, computeTotals(dayData).cal);
   if (currentUser) {
-    pendingSave = { ref: dayRef(selectedDate), data: dayData };
+    keepUnsent(selectedDate, { base: dayBase, mine: copyOf(dayData) });
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 600);
+    saveTimer = setTimeout(sendUnsent, 600);
   }
   // Gamification hook — no-op when disabled or module not ready
   try { window.HTGam?.onDaySaved(dayData, selectedDate, htGamContext()); } catch (e) { /* never block save */ }
-}
-
-// Stores a waiting change now: before another day opens or the app goes away.
-function flushSave() {
-  if (!pendingSave) return;
-  const { ref, data } = pendingSave;
-  pendingSave = null;
-  clearTimeout(saveTimer);
-  ref.set(data, { merge: true }).catch(e => console.error("Save failed", e));
 }
 
 function commitDay(message) {
@@ -1322,10 +1439,10 @@ function saveUser(fields) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushSave();
-  else _ntfCheck();
+  sendUnsent();
+  if (document.visibilityState !== 'hidden') _ntfCheck();
 });
-window.addEventListener('pagehide', flushSave);
+window.addEventListener('pagehide', sendUnsent);
 
 // Nutrition context for the gamification module (goal XP, auto-challenges).
 function htGamContext() {
@@ -1354,6 +1471,7 @@ function htGamContext() {
 // Resolves once today is on screen.
 function startApp() {
   showApp(true);
+  findUnsent();
   refreshWeekCache(); // fire-and-forget: fills the weekly-budget cache
   _ntfUpdateBellBadge();
   _ntfCheck();
