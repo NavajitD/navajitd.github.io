@@ -20,7 +20,7 @@ const job = (n, o = {}) => ({
 });
 const DAY = {
   date: '2026-11-10', generatedAt: '2026-11-10T01:45:00.000Z', settings: { geos: ['in'], remote: false, years: 3 },
-  stats: { perSource: { linkedin: 96, ats: 9530, wellfound: 0 }, errors: ['wellfound: every page failed'], funnel: { fetched: 9626, droppedTitle: 9000, candidates: 243, droppedYoe: 125, scoredBy: 'model', scored: 48, shown: 3 }, llm: {} },
+  stats: { perSource: { linkedin: 96, ats: 9530, wellfound: 0 }, errors: ['wellfound: every page failed'], funnel: { fetched: 9626, droppedTitle: 9000, candidates: 243, droppedYoe: 125, scoredBy: 'model', scored: 48, shown: 3 }, llm: {}, seconds: 1327 },
   jobs: [job(1), job(2, { yoe: { req: null, stated: false, ok: null, label: 'not stated' }, links: [{ source: 'linkedin', url: 'https://jobs.example/2' }, { source: 'cutshort', url: 'https://other.example/2' }] }), job(3)],
 };
 const DRAFT = (id, steer = '') => ({
@@ -33,7 +33,7 @@ const DRAFT = (id, steer = '') => ({
 });
 
 /** A tiny GitHub: `files` are served and overwritten; dispatches are recorded and can produce files. */
-async function github(page, { files = {}, access = true, onDispatch } = {}) {
+async function github(page, { files = {}, access = true, onDispatch, run = () => ({ status: 'completed', conclusion: 'success' }) } = {}) {
   const repo = { files: { 'data/index.json': { days: [{ date: DAY.date, count: 3, fetched: 9626 }] }, [`data/daily/${DAY.date}.json`]: DAY, 'data/settings.json': { version: 1, geos: ['in'], remote: false, yoe: { careerStart: '2023-07', override: null }, avoidCompanies: [] }, 'data/state.json': {}, 'data/profile/resume.json': { parsedAt: new Date().toISOString(), characters: 5344, pages: 1 }, ...files }, puts: [], dispatches: [], sha: 1 };
   await page.route('https://api.github.com/**', async (route) => {
     const req = route.request();
@@ -64,7 +64,7 @@ async function github(page, { files = {}, access = true, onDispatch } = {}) {
       onDispatch?.(repo, d[1], body.inputs || {});
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
-    if (/\/actions\/workflows\/[\w.]+\/runs$/.test(path)) return json(200, { workflow_runs: [{ created_at: new Date().toISOString(), status: 'completed', conclusion: 'success', html_url: 'https://github.example/run' }] });
+    if (/\/actions\/workflows\/[\w.]+\/runs$/.test(path)) return json(200, { workflow_runs: [{ created_at: new Date().toISOString(), html_url: 'https://github.example/run', ...run() }] });
     return json(404, { message: `unstubbed ${path}` });
   });
   return repo;
@@ -214,6 +214,37 @@ test('Run now starts the search workflow and reloads when it finishes', async ({
   await expect.poll(() => repo.dispatches.map((d) => d.workflow)).toEqual(['daily.yml']);
   await expect(page.getByRole('button', { name: 'Run now' })).toBeEnabled();
   await expect(page.locator('.jb-job')).toHaveCount(3);
+});
+
+test('Run now waits out a search of half an hour, saying how long they take, then shows its list', async ({ page }) => {
+  await page.clock.install();
+  let run = { status: 'in_progress', conclusion: null };
+  const { repo } = await open(page, { run: () => run });
+  await page.getByRole('button', { name: 'Run now' }).click();
+  const note = page.locator('.jb-run-note');
+  await expect(note).toContainText('Searching…');
+  await page.clock.fastForward('32:00');
+  await expect(note).toContainText('Searching… 32 min');
+  await expect(page.getByRole('button', { name: 'Searching…' })).toBeDisabled();
+  await expect(note).toHaveText('Searching… 32 min (a search takes about 22 min)'); // what the last one took
+
+  repo.files['data/index.json'] = { days: [{ date: '2026-11-11', count: 1, fetched: 9000 }, ...repo.files['data/index.json'].days] };
+  repo.files['data/daily/2026-11-11.json'] = { ...DAY, date: '2026-11-11', jobs: [job(4)] };
+  run = { status: 'completed', conclusion: 'success' };
+  await expect(card(page, 4)).toBeVisible();
+  await expect(page.locator('.jb-job')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Run now' })).toBeEnabled();
+});
+
+test('a search still going after 45 minutes is left to GitHub, with a link to it', async ({ page }) => {
+  await page.clock.install();
+  await open(page, { run: () => ({ status: 'in_progress', conclusion: null }) });
+  await page.getByRole('button', { name: 'Run now' }).click();
+  await expect(page.locator('.jb-run-note')).toContainText('Searching…');
+  await page.clock.fastForward('46:00');
+  await expect(page.locator('#jobsAdmin .alert-info')).toContainText('No list after 45 minutes.');
+  await expect(page.getByRole('link', { name: 'Open the run' })).toHaveAttribute('href', 'https://github.example/run');
+  await expect(page.getByRole('button', { name: 'Run now' })).toBeEnabled();
 });
 
 test('without a token it asks to connect; a pasted token is checked and kept for this tab only', async ({ page }) => {

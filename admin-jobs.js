@@ -18,6 +18,7 @@ const ACTIONS_URL = `https://github.com/${OWNER}/${REPO}/actions`;
 const TOKEN_KEYS = ['jobs.githubToken', 'xp.githubToken']; // its own token, else the Experience tab's
 const TOKEN_HELP = 'https://github.com/settings/personal-access-tokens';
 const DRAFT_WAIT_MS = 10 * 60 * 1000;
+const SEARCH_WAIT_MS = 45 * 60 * 1000; // GitHub stops a search at 40 minutes (daily.yml), plus time in its queue
 
 // The geographies the backend can search. Keep in step with src/geo.js in the
 // jobhunt repository (its tests compare the two).
@@ -254,15 +255,22 @@ async function runNow() {
   render();
   try {
     await dispatch('daily.yml');
-    while (state.run && Date.now() - since < 20 * 60 * 1000) {
+    const usual = Math.round((state.day?.stats?.seconds || 0) / 60); // what the list on screen took
+    let run = null;
+    while (state.run && Date.now() - since < SEARCH_WAIT_MS) {
       await sleep(Number(localStorage.getItem('jobs.pollMs')) || 8000);
-      const run = await lastRun('daily.yml', since).catch(() => null);
+      run = await lastRun('daily.yml', since).catch(() => run);
       if (run?.status === 'completed') {
         if (run.conclusion !== 'success') { state.notice = `The search run failed (${run.conclusion}). `; state.runUrl = run.html_url; }
         break;
       }
-      state.run.note = `Searching… ${Math.round((Date.now() - since) / 1000)}s (usually three to five minutes)`;
+      const min = Math.floor((Date.now() - since) / 60000);
+      state.run.note = ['Searching…', min && `${min} min`, usual && `(a search takes about ${usual} min)`].filter(Boolean).join(' ');
       renderToolbarNote();
+    }
+    if (run?.status !== 'completed') {
+      state.notice = 'No list after 45 minutes. It may still arrive: check the run on GitHub, then reload this tab. ';
+      state.runUrl = run?.html_url || ACTIONS_URL;
     }
   } catch (e) {
     state.notice = e.status === 403 || e.status === 404 ? 'The token can’t start workflows. Give it Actions: Read and write on the jobhunt repository.' : explain(e);
