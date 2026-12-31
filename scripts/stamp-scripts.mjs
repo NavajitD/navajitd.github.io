@@ -10,6 +10,8 @@
 // blog-post.html loads blog-core.js (the static post pages built from it at
 // deploy time load no module at all). The two apps' service workers treat a
 // stamped file as unchangeable, so an unstamped edit would never reach a phone.
+// Varjit's play.html loads game.js, which imports the rules and the words;
+// embed.js is the tag other sites hold, so its address stays plain.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -32,6 +34,9 @@ export const LINKS = [
   { file: 'Projects/HealThee/health.html', target: 'Projects/HealThee/loader.js' },
   { file: 'Projects/HealThee/health.html', target: 'Projects/shared/kit.js' },
   { file: 'Projects/HealThee/health.html', target: 'Projects/HealThee/health.js' },
+  { file: 'Projects/Varjit/game.js', target: 'Projects/Varjit/engine.js' },
+  { file: 'Projects/Varjit/game.js', target: 'Projects/Varjit/topics.js' },
+  { file: 'Projects/Varjit/play.html', target: 'Projects/Varjit/game.js' },
 ];
 
 export const versionOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 8);

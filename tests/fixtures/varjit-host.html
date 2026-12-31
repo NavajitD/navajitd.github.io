@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>A site that embeds Varjit</title>
+<!-- For tests/e2e/varjit.spec.js. Opened from localhost, so the game on 127.0.0.1 is on another origin.
+     ?tags=[{"id":"a","attributes":{"topic":"country"},"pack":{"name":"Board game","words":["ludo"]}}] -->
+<body>
+<script>
+  window.heard = [];
+  for (const { id, attributes = {}, pack } of JSON.parse(new URLSearchParams(location.search).get('tags') || '[]')) {
+    const game = document.createElement('varjit-game');
+    game.id = id;
+    for (const [name, value] of Object.entries(attributes)) game.setAttribute(name, value);
+    if (pack) game.pack = pack; // before the script below has arrived
+    for (const type of ['ready', 'letter', 'word', 'lamp', 'end']) {
+      game.addEventListener('varjit:' + type, ({ detail }) => window.heard.push({ id, type, detail }));
+    }
+    document.body.append(game);
+  }
+</script>
+<script src="http://127.0.0.1:8765/Projects/Varjit/embed.js" async></script>

@@ -14,6 +14,8 @@ const PAGES = {
   '/Projects/MyExpenses/expenses.html': 'Google',
   '/Projects/HealThee/health.html': 'Google',
   '/Projects/ArchiHelp/planner.html': 'ArchiHelp',
+  '/Projects/Varjit/': 'Varjit',
+  '/Projects/Varjit/play.html': 'mithai|city|animal|dish|country|produce|instrument',
   '/Projects/quiz-scoring.html': 'Quiz',
   '/Projects/whatsapp-scheduler.html': 'WhatsApp',
   '/Projects/Sketches/letter-hunt.html': 'Letter Hunt',

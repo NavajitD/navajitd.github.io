@@ -14,6 +14,7 @@ it. The test stays.
 | `Projects/MyExpenses`, `Projects/HealThee` | Apps with accounts |
 | `Projects/shared` | Code both of them use: `kit.js`, and `offline.js` for the service workers |
 | `Projects/ArchiHelp` | Floor planner; everything runs in the browser |
+| `Projects/Varjit` | Daily word game. Other sites embed it: keep the address of `embed.js`, its attributes and `varjit:` events, and `replay` in `engine.js` working |
 | `Projects/Sketches`, and the files in `Projects/` | Small pages of their own |
 | `server` | What runs in Firebase for the apps, with how to deploy it |
 | `content`, `scripts` | The Experience section's data, and the builds of it, the blog and the file stamps |

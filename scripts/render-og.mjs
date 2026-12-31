@@ -1,12 +1,14 @@
-// Renders scripts/og-card.html to og-image.png (1200x630) for social share cards.
+// Renders a share card (1200x630) for social previews: the site's by default.
 // Usage: node scripts/render-og.mjs
+//        node scripts/render-og.mjs scripts/varjit-card.html Projects/Varjit/og.png
 import { chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const cardUrl = 'file://' + resolve(__dirname, 'og-card.html');
-const out = resolve(__dirname, '..', 'og-image.png');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const [card = 'scripts/og-card.html', image = 'og-image.png'] = process.argv.slice(2);
+const cardUrl = 'file://' + resolve(root, card);
+const out = resolve(root, image);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });

@@ -353,7 +353,8 @@ test('the deploy build writes a static page per post, the list, the share tags, 
   assert.match(out('blog-post.html'), /<script type="application\/json" id="blogSlugs">\{"musur-dal":"musur-dal","without-fear":"without-fear","Xy12RandomOldId":"evals-first-a-made-up-essay"\}<\/script>/);
   const sitemap = out('sitemap.xml');
   assert.match(sitemap, /<loc>https:\/\/navajitd\.github\.io\/blog\/evals-first-a-made-up-essay\.html<\/loc>\n    <lastmod>2026-06-03<\/lastmod>/);
-  assert.equal((sitemap.match(/<url>/g) || []).length, 4 + 3);
+  const pages = (xml) => (xml.match(/<url>/g) || []).length;
+  assert.equal(pages(sitemap), pages(read('sitemap.xml')) + 3, 'the committed pages plus three posts');
   const llms = out('llms.txt');
   assert.match(llms, /## Writing\n- \[Musur dal\]\(https:\/\/navajitd\.github\.io\/blog\/musur-dal\.html\): Recipe, 9 November 2026\n/);
   assert.ok(llms.indexOf('## Writing') < llms.indexOf('## Contact'));

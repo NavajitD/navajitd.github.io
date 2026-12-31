@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;500;600;700&display=swap"></noscript>
+    <script defer src="/analytics.js"></script>
+
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23fff' stroke='%23C4161C' stroke-width='5'/%3E%3Cpath d='M7 7l18 18' stroke='%23C4161C' stroke-width='5'/%3E%3C/svg%3E">
+
+    <title>Varjit - the forbidden letter game | Navajit D</title>
+
+    <!-- SEO -->
+    <meta name="description" content="A free daily word game from India. Spell any word on the topic, one letter at a time. Before each letter, the questioner guesses your word and forbids its next letter. Embed it on your own site with one tag.">
+    <meta name="author" content="Navajit D">
+    <meta name="theme-color" content="#F1E4C6">
+    <link rel="canonical" href="https://navajitd.github.io/Projects/Varjit/">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Navajit D">
+    <meta property="og:title" content="Varjit - the forbidden letter game">
+    <meta property="og:description" content="You know Antakshari. This is its evil twin. Spell a word: before each letter, she forbids the one you want.">
+    <meta property="og:url" content="https://navajitd.github.io/Projects/Varjit/">
+    <meta property="og:image" content="https://navajitd.github.io/Projects/Varjit/og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A painted pair of eyes above a red forbidden sign with the letter M, next to a yellow station board that reads Varjit">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@solitary_nav">
+    <meta name="twitter:creator" content="@solitary_nav">
+    <meta name="twitter:title" content="Varjit - the forbidden letter game">
+    <meta name="twitter:description" content="You know Antakshari. This is its evil twin. Spell a word: before each letter, she forbids the one you want.">
+    <meta name="twitter:image" content="https://navajitd.github.io/Projects/Varjit/og.png">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": ["VideoGame", "WebApplication"],
+        "@id": "https://navajitd.github.io/Projects/Varjit/",
+        "name": "Varjit",
+        "alternateName": "वर्जित",
+        "url": "https://navajitd.github.io/Projects/Varjit/",
+        "image": "https://navajitd.github.io/Projects/Varjit/og.png",
+        "applicationCategory": "GameApplication",
+        "genre": "Word game",
+        "gamePlatform": "Web browser",
+        "operatingSystem": "Any (web browser)",
+        "playMode": "SinglePlayer",
+        "description": "Daily word game based on nishiddhakshari, the forbidden letter round of an ashtavadhana. Players spell a word on the topic while the questioner guesses it and forbids its next letter. Free to embed on any site or app, with events for scores and streaks.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "isAccessibleForFree": true,
+        "datePublished": "2026",
+        "author": { "@type": "Person", "@id": "https://navajitd.github.io/#navajit", "name": "Navajit D", "url": "https://navajitd.github.io/" }
+    }
+    </script>
+
+    <style>
+        :root {
+            --text-color: #0a1f00;
+            --bg-color: #fff;
+            --accent-color: #2563eb;
+            --muted-color: #6b7280;
+            --border-color: #e5e7eb;
+            --panel-color: rgba(0, 0, 0, 0.03);
+            --font-sans: "Inconsolata", monospace;
+        }
+
+        [data-theme="colorful"] {
+            --text-color: #0f2e00;
+            --bg-color: #fefffe;
+            --accent-color: #15803d;
+            --muted-color: #4d7c0f;
+            --border-color: #bbf7d0;
+            --panel-color: rgba(22, 163, 74, 0.04);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            font-size: 16px;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            line-height: 1.65;
+            max-width: 65rem;
+            margin: 0 auto;
+            padding: 3rem 1.5rem;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        a {
+            color: var(--accent-color);
+        }
+
+        button {
+            font: inherit;
+            cursor: pointer;
+        }
+
+        /* Header and footer, as on the other pages */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            font-weight: 600;
+        }
+
+        .logo a,
+        nav a {
+            color: var(--text-color);
+            text-decoration: none;
+        }
+
+        .logo a:hover,
+        nav a:hover {
+            color: var(--accent-color);
+        }
+
+        nav ul {
+            display: flex;
+            gap: 1.5rem;
+            list-style: none;
+        }
+
+        nav a.current {
+            color: var(--accent-color);
+            font-weight: 600;
+        }
+
+        .theme-toggle {
+            width: 2.5rem;
+            height: 2rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .theme-toggle:hover {
+            border-color: var(--accent-color);
+        }
+
+        .theme-toggle svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--text-color);
+            fill: none;
+            stroke-width: 1.5;
+        }
+
+        .theme-toggle:hover svg {
+            stroke: var(--accent-color);
+        }
+
+        .icon-colorful {
+            display: none;
+        }
+
+        [data-theme="colorful"] .icon-colorful {
+            display: block;
+        }
+
+        [data-theme="colorful"] .icon-original {
+            display: none;
+        }
+
+        footer {
+            margin-top: 4rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            color: var(--muted-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        footer a {
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: .5rem 1.5rem;
+        }
+
+        /* The game and what this page builds around it */
+        .stage {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1.75rem 3.5rem;
+            margin-bottom: 4rem;
+        }
+
+        .stage varjit-game {
+            display: block;
+            min-height: 737px;
+        }
+
+        h1 {
+            font-size: 2.3rem;
+            line-height: 1.2;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+        }
+
+        h1 [lang="hi"] {
+            color: #C4161C;
+            font-weight: 600;
+            margin-left: 0.15em;
+        }
+
+        .lead {
+            font-size: 1.25rem;
+            line-height: 1.45;
+            margin-bottom: 0.75rem;
+            text-wrap: balance;
+        }
+
+        .panel h2 {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .panel+.panel {
+            margin-top: 1.75rem;
+        }
+
+        .panel>p {
+            font-size: 0.9375rem;
+            color: var(--muted-color);
+            margin-top: 0.625rem;
+        }
+
+        .scores {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            min-height: 4.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: var(--panel-color);
+        }
+
+        .scores div {
+            padding: 0.625rem 0.75rem 0.5rem;
+        }
+
+        .scores div+div {
+            border-left: 1px solid var(--border-color);
+        }
+
+        .scores dt {
+            font-size: 0.875rem;
+            color: var(--muted-color);
+        }
+
+        .scores dd {
+            font-size: 1.5rem;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        pre,
+        .feed {
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            line-height: 1.55;
+            background: var(--panel-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.75rem 0.875rem;
+            overflow-x: auto;
+        }
+
+        .feed {
+            list-style: none;
+            height: 10.25rem;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+
+        .feed li {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: none;
+        }
+
+        .feed b {
+            font-weight: 700;
+        }
+
+        /* Text below */
+        .text {
+            max-width: 42rem;
+        }
+
+        .text h2 {
+            font-size: 1.5rem;
+            line-height: 1.3;
+            font-weight: 600;
+            margin: 3.5rem 0 1rem;
+        }
+
+        .text h3 {
+            font-size: 1.125rem;
+            font-weight: 600;
+            margin: 2.25rem 0 0.5rem;
+        }
+
+        .text p {
+            margin-bottom: 1rem;
+            text-wrap: pretty;
+        }
+
+        .text pre {
+            margin-bottom: 1rem;
+        }
+
+        .text code {
+            font-family: inherit;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .text pre code {
+            font-weight: 400;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+            font-size: 0.9375rem;
+            line-height: 1.5;
+        }
+
+        th,
+        td {
+            text-align: left;
+            vertical-align: top;
+            padding: 0.5rem 1rem 0.5rem 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            font-weight: 600;
+            color: var(--muted-color);
+        }
+
+        td:last-child,
+        th:last-child {
+            padding-right: 0;
+        }
+
+        .exchange td {
+            vertical-align: middle;
+        }
+
+        .no {
+            display: inline-grid;
+            place-items: center;
+            min-width: 2.1rem;
+            height: 2.1rem;
+            padding: 0 0.2rem;
+            border-radius: 50%;
+            border: 3px solid #C4161C;
+            background: linear-gradient(to top right, transparent calc(50% - 1.25px), rgba(196, 22, 28, 0.55) calc(50% - 1.25px), rgba(196, 22, 28, 0.55) calc(50% + 1.25px), transparent calc(50% + 1.25px)), #fff;
+            color: #161412;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .button {
+            min-height: 2.75rem;
+            padding: 0 1rem;
+            border-radius: 5px;
+            border: 0;
+            background: var(--accent-color);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .button:hover {
+            opacity: 0.85;
+        }
+
+        .field {
+            display: block;
+            margin-bottom: 0.875rem;
+        }
+
+        .field span {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .field input,
+        .field textarea {
+            width: 100%;
+            font: inherit;
+            color: inherit;
+            background: var(--bg-color);
+            border: 1px solid var(--muted-color);
+            border-radius: 5px;
+            padding: 0.5rem 0.75rem;
+        }
+
+        .field textarea {
+            height: 11rem;
+            resize: vertical;
+            line-height: 1.5;
+        }
+
+        #own-game {
+            margin-top: 1.25rem;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: 2px;
+        }
+
+        @media (min-width: 60rem) {
+            .stage {
+                grid-template-columns: 27rem minmax(0, 1fr);
+                grid-template-areas: "game intro" "game around";
+                grid-template-rows: auto 1fr;
+            }
+
+            .intro {
+                grid-area: intro;
+            }
+
+            .stage varjit-game {
+                grid-area: game;
+                align-self: start;
+            }
+
+            .around {
+                grid-area: around;
+            }
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 2rem 1rem;
+            }
+
+            header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            nav ul {
+                gap: 1rem;
+            }
+
+            h1 {
+                font-size: 1.75rem;
+            }
+
+            .stage varjit-game {
+                margin: 0 -1rem;
+            }
+
+            .scores dd {
+                font-size: 1.25rem;
+            }
+
+            footer {
+                flex-direction: column;
+                gap: 1rem;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+
+<body data-theme="colorful">
+    <script>if (localStorage.getItem('theme') === 'original') document.body.removeAttribute('data-theme'); // before the first paint</script>
+    <header>
+        <div class="header-left">
+            <div class="logo"><a href="/">Navajit D</a></div>
+            <button class="theme-toggle" id="themeToggle" aria-label="Toggle color theme">
+                <svg class="icon-colorful" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                    <circle cx="12" cy="12" r="2" />
+                    <path d="M12 1v6M12 17v6M4.22 4.22l4.24 4.24M15.54 15.54l4.24 4.24M1 12h6M17 12h6M4.22 19.78l4.24-4.24M15.54 8.46l4.24-4.24" />
+                </svg>
+                <svg class="icon-original" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="5" />
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                </svg>
+            </button>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="/projects.html" class="current">Projects</a></li>
+                <li><a href="/blog.html">Blog</a></li>
+                <li><a href="/#experience">Experience</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <section class="stage">
+            <div class="intro">
+                <h1>Varjit <span lang="hi">वर्जित</span></h1>
+                <p class="lead">You know Antakshari. This is its evil twin.</p>
+                <p>Spell any word on today’s topic. Before each letter she guesses the word you want and forbids its next letter. The famous answers get blocked first, so the way past her is a word most people forget.</p>
+            </div>
+
+            <varjit-game id="game"></varjit-game>
+
+            <div class="around">
+                <section class="panel">
+                    <h2>Your scoreboard</h2>
+                    <dl class="scores" id="scores"></dl>
+                    <p>This isn’t part of the game. This page builds it from what the game tells it, and <a href="#keep-score">so can yours</a>.</p>
+                </section>
+                <section class="panel">
+                    <h2>What the game tells this page</h2>
+                    <ol class="feed" id="feed"></ol>
+                </section>
+            </div>
+        </section>
+
+        <section class="text">
+            <h2 id="origin">Where it comes from</h2>
+            <p>In an <a href="https://en.wikipedia.org/wiki/Avadhanam" target="_blank" rel="noopener">ashtavadhana</a>, a poet composes verses out loud while eight people interrupt. One rings a bell at odd moments, and the poet has to keep count. One makes silly conversation. And one plays nishiddhakshari, the forbidden letter: after each letter the poet says, she guesses the word he is heading for and forbids its next letter.</p>
+            <p>Say the subject is Ganesha:</p>
+            <table class="exchange">
+                <thead>
+                    <tr><th scope="col">She expects</th><th scope="col">She forbids</th><th scope="col">The poet says</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Vinayaka</td><td><span class="no">V</span></td><td>ga</td></tr>
+                    <tr><td>Ganesha</td><td><span class="no">N</span></td><td>gaja (elephant)</td></tr>
+                    <tr><td>Gajamukha</td><td><span class="no">M</span></td><td>gajava</td></tr>
+                    <tr><td>Gajavadana</td><td><span class="no">D</span></td><td>gajavaktra (elephant-faced)</td></tr>
+                </tbody>
+            </table>
+            <p>That round is from <a href="https://bharatiya-jnana-sarita.info/pdfs/TheWonderthatisAvadhanam.pdf" target="_blank" rel="noopener">The Wonder That Is Avadhanam</a> by Sampadananda Mishra. The art is still performed, mostly in Telugu, Kannada and Sanskrit. Varjit swaps the verse for a single word and adds one rule: she must always leave you a way out.</p>
+
+            <h2 id="embed">Put it in your app</h2>
+            <p>Paste this where the game should go. It sizes itself, sets no cookies and tracks nobody. A saved game stays in the player’s own browser.</p>
+            <pre><code id="tag">&lt;script src="https://navajitd.github.io/Projects/Varjit/embed.js" async&gt;&lt;/script&gt;
+&lt;varjit-game&gt;&lt;/varjit-game&gt;</code></pre>
+            <p><button class="button" type="button" id="copy">Copy the tag</button></p>
+            <p>Leave it as it is for the topic of the day, or add <code>topic="dish"</code> (or <code>mithai</code>, <code>city</code>, <code>animal</code>, <code>country</code>, <code>produce</code>, <code>instrument</code>) to keep one topic. <code>theme="plain"</code> removes the painted wall, and <code>share-url</code> puts your link in the text players share.</p>
+
+            <h3 id="keep-score">Keep score</h3>
+            <p>The game has no accounts, streaks or leaderboards. It tells your page what happens, and those are yours to build. The scoreboard at the top of this page is this script and nothing more:</p>
+            <pre><code id="scoreboard-source"></code></pre>
+            <table>
+                <thead>
+                    <tr><th scope="col">Event</th><th scope="col">What is in <code>event.detail</code></th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>varjit:ready</code></td><td>Topic, date and day number, and the result if this browser has already played</td></tr>
+                    <tr><td><code>varjit:letter</code></td><td>The letter, the forbidden one it got past, and how many ways out are left</td></tr>
+                    <tr><td><code>varjit:word</code></td><td>The word, where it is from, and how many forbidden letters it beat</td></tr>
+                    <tr><td><code>varjit:lamp</code></td><td>Lamps left, and why one went out</td></tr>
+                    <tr><td><code>varjit:end</code></td><td>Won or lost, score, words, time taken, share text and every move</td></tr>
+                </tbody>
+            </table>
+
+            <h3 id="own-words">Use your own words</h3>
+            <p>One word per line, most obvious first, because that is what she will expect. Put other names for the same thing on one line, with commas.</p>
+            <form id="own">
+                <label class="field"><span>Topic</span><input id="own-name" value="Board game" maxlength="40" autocomplete="off"></label>
+                <label class="field"><span>Words</span><textarea id="own-words-list" spellcheck="false">ludo
+carrom
+chess, shatranj, chaturanga
+snakes and ladders, saanp seedhi, moksha patam
+monopoly, business
+scrabble
+pachisi, chaupar, chausar
+pallanguzhi, ali guli mane, vamana guntalu
+aadu puli aattam, bagh chal, meka puli
+navakankari, nine mens morris
+ashta chamma, chowka bhara, katte mane
+checkers, draughts
+backgammon
+battleship
+pictionary
+cluedo
+catan
+risk
+dominoes
+tic tac toe</textarea></label>
+                <button class="button">Play these words</button>
+            </form>
+            <div id="own-game"></div>
+            <p style="margin-top:1.25rem">In code:</p>
+            <pre><code>document.querySelector('varjit-game').pack = {
+  name: 'Board game',
+  words: ['ludo', 'carrom', 'chess, shatranj, chaturanga'],
+};</code></pre>
+
+            <h3 id="server">Check scores on your server</h3>
+            <p>A browser can send any number it likes. <code>varjit:end</code> also carries the moves, and the same moves always give the same game, so your server can play them again before a score reaches a leaderboard. You need two files, with nothing to install: <a href="/Projects/Varjit/engine.js" download>engine.js</a> and <a href="/Projects/Varjit/topics.js" download>topics.js</a>.</p>
+            <pre><code>import { makePack, replay } from './engine.js';
+import { TOPICS } from './topics.js';
+
+const { topic, seed, moves } = request.body;
+const pack = makePack(TOPICS.find((t) => t.id === topic));
+const { valid, over, won, score } = replay(pack, { seed, moves });</code></pre>
+            <p>Check that <code>seed</code> is the date you expect, so nobody sends in a practice game.</p>
+
+            <h3 id="apps">Inside a mobile app</h3>
+            <p>Open <code>https://navajitd.github.io/Projects/Varjit/play.html?embed</code> in a web view. The same messages arrive as JSON text: from <code>onMessage</code> in React Native, a JavaScript channel named <code>Varjit</code> in Flutter, a JavaScript interface named <code>Varjit</code> with a <code>postMessage</code> method on Android, and a message handler named <code>varjit</code> on iOS.</p>
+        </section>
+    </main>
+
+    <footer>
+        <div class="footer-links">
+            <a href="https://github.com/navajitd">GitHub</a>
+            <a href="https://linkedin.com/in/navjit-debnath-34b1b5191">LinkedIn</a>
+            <a href="https://instagram.com/nav.jit">Instagram</a>
+            <a href="https://twitter.com/solitary_nav">Twitter</a>
+            <a href="mailto:navjitdebnath5@gmail.com">Email</a>
+        </div>
+        <div>© 2026 Navajit D</div>
+    </footer>
+
+    <!-- The scoreboard. The page prints this script under "Keep score", so what you read there is what runs. -->
+    <script id="scoreboard">
+const game = document.querySelector('varjit-game');
+const saved = JSON.parse(localStorage.getItem('varjit-scores') || '{}');
+let today;
+
+game.addEventListener('varjit:ready', ({ detail }) => {
+  today = detail.date;
+  show(detail.result); // set when this browser has already played today
+});
+game.addEventListener('varjit:end', ({ detail }) => show(detail));
+
+function show(result) {
+  if (result?.mode === 'daily') { // practice games don't count
+    saved[result.date] = { won: result.won, score: result.score };
+    localStorage.setItem('varjit-scores', JSON.stringify(saved));
+  }
+  const days = Object.values(saved);
+  const facts = {
+    Played: days.length,
+    Won: days.filter((day) => day.won).length,
+    Streak: streak(),
+    Best: Math.max(0, ...days.map((day) => day.score)),
+  };
+  document.querySelector('#scores').innerHTML = Object.entries(facts)
+    .map(([name, n]) => `<div><dt>${name}</dt><dd>${n}</dd></div>`).join('');
+}
+
+function streak() {
+  const day = new Date(today);
+  const back = () => day.setUTCDate(day.getUTCDate() - 1);
+  if (!saved[today]) back(); // today's game is still to come
+  let n = 0;
+  for (; saved[day.toISOString().slice(0, 10)]?.won; back()) n += 1;
+  return n;
+}
+    </script>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        $('scoreboard-source').textContent = $('scoreboard').textContent.trim();
+
+        // Everything the game sends, as it arrives
+        const hear = ({ type, detail }) => {
+            const line = document.createElement('li');
+            const name = document.createElement('b');
+            name.textContent = type;
+            const facts = { ...detail };
+            for (const long of ['share', 'moves', 'seed', 'v']) delete facts[long];
+            if (Array.isArray(facts.words)) facts.words = facts.words.map((w) => w.spelled);
+            line.append(name, ' ' + JSON.stringify(facts).replace(/"(\w+)":/g, ' $1: ').replace(/^\{ /, '').replace(/\}$/, ''));
+            $('feed').append(line);
+            while ($('feed').children.length > 12) $('feed').firstChild.remove();
+        };
+        for (const type of ['ready', 'letter', 'word', 'lamp', 'end']) $('game').addEventListener('varjit:' + type, hear);
+
+        $('copy').addEventListener('click', async () => {
+            await navigator.clipboard.writeText($('tag').textContent);
+            $('copy').textContent = 'Copied';
+            setTimeout(() => { $('copy').textContent = 'Copy the tag'; }, 2000);
+        });
+
+        $('own').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const mine = document.createElement('varjit-game');
+            mine.pack = { name: $('own-name').value, words: $('own-words-list').value.split('\n') };
+            $('own-game').replaceChildren(mine);
+        });
+
+        $('themeToggle').addEventListener('click', () => {
+            const colorful = document.body.getAttribute('data-theme') === 'colorful';
+            if (colorful) document.body.removeAttribute('data-theme');
+            else document.body.setAttribute('data-theme', 'colorful');
+            localStorage.setItem('theme', colorful ? 'original' : 'colorful');
+        });
+    </script>
+    <script src="/Projects/Varjit/embed.js" async></script>
+</body>
+
+</html>
