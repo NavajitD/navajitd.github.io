@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Kumir Danga - stand in the crocodile’s river</title>
+    <meta name="description" content="Hold to stand in the crocodile’s river and muddy it. If you can see him, he can’t bite. When he goes under, let go in time. From the Bengali playground game.">
+    <meta name="theme-color" content="#F4E2B8">
+    <link rel="canonical" href="https://navajitd.github.io/Projects/Playground/kumir-danga/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Navajit D">
+    <meta property="og:title" content="Kumir Danga - stand in the crocodile’s river">
+    <meta property="og:description" content="If you can see the crocodile, he can’t bite. How long do you dare to stay in once he goes under?">
+    <meta property="og:url" content="https://navajitd.github.io/Projects/Playground/kumir-danga/">
+    <meta property="og:image" content="https://navajitd.github.io/Projects/Playground/og/kumir-danga.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232F8576'/%3E%3Cg stroke='%2317120E' stroke-width='2'%3E%3Cpath d='M3 27Q3 9 11 8 15 8 16 13 17 8 21 8 29 9 29 27Z' fill='%23629A41'/%3E%3Cellipse cx='10.500' cy='14' rx='4.500' ry='4' fill='%23F9D44B'/%3E%3Cellipse cx='21.500' cy='14' rx='4.500' ry='4' fill='%23F9D44B'/%3E%3C/g%3E%3Cpath d='M10.500 11.500v5M21.500 11.500v5' stroke='%2317120E' stroke-width='2.500'/%3E%3C/svg%3E">
+    <link rel="preload" as="font" type="font/woff2" href="/Projects/Playground/fonts/atma-latin.woff2" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" href="/Projects/Playground/fonts/atma-latin-bold.woff2" crossorigin>
+    <link rel="preload" as="font" type="font/woff2" href="/Projects/Playground/fonts/atma-bangla.woff2" crossorigin>
+
+    <style>
+        /* Atma, by Black Foundry (SIL Open Font License, see ../fonts/OFL.txt) */
+        @font-face {
+            font-family: 'Atma';
+            font-weight: 600;
+            font-display: swap;
+            src: url('/Projects/Playground/fonts/atma-latin.woff2') format('woff2');
+        }
+
+        @font-face {
+            font-family: 'Atma';
+            font-weight: 700;
+            font-display: swap;
+            src: url('/Projects/Playground/fonts/atma-latin-bold.woff2') format('woff2');
+        }
+
+        @font-face {
+            font-family: 'Atma Beng';
+            font-weight: 700;
+            font-display: swap;
+            src: url('/Projects/Playground/fonts/atma-bangla.woff2') format('woff2');
+        }
+
+        :root {
+            --sky: #F4E2B8;
+            --floor: #A32A1C;
+            --ink: #17120E;
+            --rice: #FBF3E2;
+            --alta: #C41A22;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        body {
+            font-family: 'Atma', system-ui, sans-serif;
+            font-weight: 600;
+            font-synthesis: none;
+            color: var(--rice);
+            background: var(--floor);
+            line-height: 1.3;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body.is-embedded {
+            background: none;
+        }
+
+        button {
+            font: inherit;
+            color: inherit;
+            border: 0;
+            background: none;
+            cursor: pointer;
+        }
+
+        :focus-visible {
+            outline: 3px solid #F9D44B;
+            outline-offset: 3px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .room {
+            width: 100%;
+            max-width: 27rem;
+            margin: 0 auto;
+            background: var(--floor);
+            overflow: hidden;
+        }
+
+        .title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.625rem 1rem 0.375rem;
+            background: var(--sky);
+            color: var(--ink);
+        }
+
+        .title h1 {
+            font-size: 1.375rem;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+
+        .title [lang="bn"] {
+            font-family: 'Atma Beng', 'Kohinoor Bangla', 'Noto Sans Bengali', sans-serif;
+            color: var(--alta);
+            margin-left: 0.25rem;
+            white-space: nowrap;
+        }
+
+        .title p {
+            font-size: 0.9375rem;
+            line-height: 1.2;
+        }
+
+        .meter {
+            text-align: right;
+        }
+
+        .meter output {
+            display: block;
+            min-width: 4ch;
+            font-size: 1.75rem;
+            font-weight: 700;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            transform-origin: right center;
+            transition: transform 0.15s, color 0.15s;
+        }
+
+        .meter output.is-fast {
+            color: var(--alta);
+            transform: scale(1.22);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 390 / 470;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: pointer;
+        }
+
+        .panel {
+            padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+            text-align: center;
+        }
+
+        .says {
+            min-height: 5.75rem;
+        }
+
+        .says h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            line-height: 1.15;
+            text-wrap: balance;
+        }
+
+        .says p {
+            margin-top: 0.25rem;
+            font-size: 1.0625rem;
+            line-height: 1.3;
+            text-wrap: balance;
+        }
+
+        #pad,
+        .go {
+            display: block;
+            width: 100%;
+            border: 3px solid var(--ink);
+            border-radius: 14px;
+            background: var(--rice);
+            color: var(--ink);
+            font-weight: 700;
+            box-shadow: 0 5px 0 var(--ink);
+        }
+
+        #pad {
+            min-height: 5.25rem;
+            font-size: 1.5rem;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #pad.is-held {
+            background: #F9D44B;
+            transform: translateY(5px);
+            box-shadow: none;
+        }
+
+        #pad:disabled {
+            background: #C9685A;
+            cursor: default;
+        }
+
+        .go {
+            min-height: 3.5rem;
+            font-size: 1.25rem;
+        }
+
+        .go:active {
+            transform: translateY(5px);
+            box-shadow: none;
+        }
+
+        #after {
+            display: grid;
+            gap: 0.75rem;
+        }
+
+        .quiet {
+            min-height: 2.75rem;
+            font-size: 1.0625rem;
+            text-decoration: underline;
+            text-decoration-thickness: 1px;
+            text-underline-offset: 0.2em;
+        }
+
+        .crowd {
+            min-height: 1.4em;
+        }
+
+        /* Short phones: the pad has to be on the screen with the river */
+        @media (max-height: 44rem) {
+            .says {
+                min-height: 5rem;
+            }
+
+            .says h2 {
+                font-size: 1.25rem;
+            }
+
+            .says p {
+                font-size: 0.9375rem;
+                line-height: 1.25;
+            }
+
+            .panel {
+                padding-top: 0.5rem;
+            }
+
+            #pad {
+                min-height: 4.25rem;
+                font-size: 1.25rem;
+            }
+        }
+
+        .more {
+            display: block;
+            padding: 0.25rem 1rem 1.25rem;
+            text-align: center;
+            color: inherit;
+        }
+
+        .is-embedded .more {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="room" id="room">
+        <header class="title">
+            <div>
+                <h1>Kumir Danga <span lang="bn">কুমির ডাঙা</span></h1>
+                <p id="day"></p>
+            </div>
+            <div class="meter">
+                <output id="mud" aria-live="off">0%</output>
+                <p>muddied</p>
+            </div>
+        </header>
+        <canvas id="pond" width="390" height="470" role="img" aria-label="A crocodile in a river, and five pairs of feet on its steps. Yours are in the middle."></canvas>
+        <div class="panel">
+            <div class="says" aria-live="polite">
+                <h2 id="title"></h2>
+                <p id="text"></p>
+            </div>
+            <button type="button" id="pad">Hold to step in</button>
+            <div id="after"></div>
+        </div>
+        <a class="more" href="/Projects/Playground/">More games in the Playground</a>
+    </main>
+
+    <script type="module" src="/Projects/Playground/kumir-danga/game.js?v=8170c0b0"></script>
+</body>
+
+</html>

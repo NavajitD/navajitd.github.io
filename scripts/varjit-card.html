@@ -8,6 +8,7 @@
         @font-face { font-family: 'Anek'; src: url('../Projects/Varjit/fonts/anek-latin.woff2'); font-weight: 500 800; }
         @font-face { font-family: 'Anek Board'; src: url('../Projects/Varjit/fonts/anek-latin-wide.woff2'); font-weight: 800; }
         @font-face { font-family: 'Anek Deva'; src: url('../Projects/Varjit/fonts/anek-devanagari.woff2'); font-weight: 700; }
+        @font-face { font-family: 'Anek Beng'; src: url('../Projects/Varjit/fonts/anek-bangla.woff2'); font-weight: 700; }
         @font-face { font-family: 'Anek Telu'; src: url('../Projects/Varjit/fonts/anek-telugu.woff2'); font-weight: 700; }
         * { box-sizing: border-box; margin: 0; }
         body { width: 1200px; height: 630px; position: relative; overflow: hidden; background: linear-gradient(#F1E4C6 0 478px, #8E2A1D 478px 490px, #0E5A55 490px); font-family: 'Anek'; color: #161412; }
@@ -19,7 +20,7 @@
         .board::before, .board::after { content: ''; position: absolute; top: calc(100% + 22px); width: 26px; height: 40px; background: #161412; }
         .board::before { left: 17%; }
         .board::after { right: 17%; }
-        .names { display: flex; justify-content: center; gap: 44px; font-size: 48px; line-height: 1.35; font-weight: 700; }
+        .names { display: flex; justify-content: center; align-items: baseline; gap: 44px; font-size: 48px; line-height: 1.35; font-weight: 700; }
         .name { font: 800 112px/1 'Anek Board'; margin-top: 14px; }
         .what { font-size: 38px; font-weight: 700; margin-top: 18px; }
         .line { position: absolute; left: 0; right: 0; top: 526px; text-align: center; color: #F1E4C6; font-size: 46px; font-weight: 700; line-height: 1.2; }
@@ -75,7 +76,7 @@
         </svg>
     </div>
     <div class="board">
-        <div class="names"><span style="font-family:'Anek Telu'">వర్జితం</span><span style="font-family:'Anek Deva'">वर्जित</span></div>
+        <div class="names"><span style="font-family:'Anek Telu'">వర్జితం</span><span style="font-family:'Anek Beng'">বর্জিত</span><span style="font-family:'Anek Deva'">वर्जित</span></div>
         <div class="name">VARJIT</div>
         <div class="what">The forbidden letter game</div>
     </div>

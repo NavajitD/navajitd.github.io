@@ -133,6 +133,24 @@ test('another name for the same thing is a way past her, once', () => {
   assert.ok(!names.includes('okra'), 'the other name goes with it');
 });
 
+test('animals, fruit and vegetables can be named in Bengali, as the question says', () => {
+  const names = { animal: 'biral kukur hati kumir horin shiyal machh pakhi', produce: 'begun kumro lau potol peyaj roshun kola peyara' };
+  for (const [id, words] of Object.entries(names)) {
+    const topic = TOPICS.find((t) => t.id === id);
+    assert.match(topic.ask, /English, Hindi or Bengali/);
+    const known = new Set(makePack(topic).entries.flatMap((e) => e.forms.map((f) => f.key)));
+    assert.deepEqual(words.split(' ').filter((word) => !known.has(toKey(word))), []);
+  }
+});
+
+test('her hints use the best-known name while there is one', () => {
+  const p = pack(['dog, kukur', 'crow, kak', 'kite, chil', 'koala']);
+  const game = start(p, { seed: 1 });
+  Object.assign(game, { prefix: 'K', ban: null });
+  assert.deepEqual(findWaysOut(game, 2).map((w) => w.spelled).sort(), ['kite', 'koala']);
+  assert.equal(findWaysOut(game, 9).length, 4, 'then the other names');
+});
+
 test('a word that could go on is finished with "."', () => {
   const game = start(pack(['ajmer', 'agra', 'agartala', 'pune', 'patna']), { seed: 1 });
   const at = (prefix) => { game.prefix = prefix; game.ban = null; };
@@ -191,15 +209,17 @@ test('no spelling is listed twice in a topic', () => {
   }
 });
 
-test('the board fonts hold every Hindi and Telugu letter the topics use', () => {
+test('the board shows every topic in Telugu, Bengali and Hindi, and its fonts hold every letter', () => {
   // The fonts are cut down to this text (Google Fonts, &text=). A new topic with
   // a new letter needs a new cut and a longer string here.
   const cut = {
     hi: 'वर्जित मिठाई शहर जानवर व्यंजन देश फल, सब्ज़ी वाद्य',
+    bn: 'বর্জিত মিষ্টি শহর প্রাণী খাবার দেশ ফল, সবজি বাদ্যযন্ত্র',
     te: 'వర్జితం మిఠాయి నగరం జంతువు వంటకం దేశం పండు, కూరగాయ వాద్యం',
   };
   for (const topic of TOPICS) {
-    for (const script of ['hi', 'te']) {
+    for (const script of ['hi', 'bn', 'te']) {
+      assert.ok(topic[script], `${topic.id} has no ${script} name`);
       for (const c of topic[script].normalize('NFC')) assert.ok(cut[script].normalize('NFC').includes(c), `${topic.id}: ${c}`);
     }
   }

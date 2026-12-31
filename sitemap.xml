@@ -13,6 +13,26 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://navajitd.github.io/Projects/Playground/</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://navajitd.github.io/Projects/Playground/betaal/</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://navajitd.github.io/Projects/Playground/kumir-danga/</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://navajitd.github.io/Projects/Playground/barsega/</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://navajitd.github.io/Projects/Playground/na-sakhi/</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://navajitd.github.io/Projects/Varjit/</loc>
     <priority>0.7</priority>
   </url>

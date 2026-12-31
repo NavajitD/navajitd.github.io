@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Betaal - answer the ghost, or your head bursts</title>
+    <meta name="description" content="You are King Vikram, carrying a ghost through the night. He tells you a story that ends in a question. Answer it, or your head bursts. Then see how everyone else answered, and what the king said.">
+    <meta name="theme-color" content="#140A06">
+    <link rel="canonical" href="https://navajitd.github.io/Projects/Playground/betaal/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Navajit D">
+    <meta property="og:title" content="Betaal - answer the ghost, or your head bursts">
+    <meta property="og:description" content="Three men brought a dead girl back to life. Whose wife is she? A new question every night, from a ghost who has been asking for nine hundred years.">
+    <meta property="og:url" content="https://navajitd.github.io/Projects/Playground/betaal/">
+    <meta property="og:image" content="https://navajitd.github.io/Projects/Playground/og/betaal.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23E08A2C'/%3E%3Cpath d='M8 12Q6 26 16 28 26 26 24 12 22 3 16 3 10 3 8 12Z' fill='%231B0D07'/%3E%3Ccircle cx='12.5' cy='13' r='3' fill='%23FFE2A0'/%3E%3Ccircle cx='19.5' cy='13' r='3' fill='%23FFE2A0'/%3E%3Cpath d='M10 20Q16 26 22 20Q16 22 10 20Z' fill='%23FFE2A0'/%3E%3C/svg%3E">
+    <link rel="preload" as="font" type="font/woff2" href="/Projects/Playground/fonts/eczar-latin.woff2" crossorigin>
+
+    <style>
+        /* Eczar, by Rosetta (SIL Open Font License, see ../fonts/OFL.txt) */
+        @font-face {
+            font-family: 'Eczar';
+            font-weight: 400 800;
+            font-display: swap;
+            src: url('/Projects/Playground/fonts/eczar-latin.woff2') format('woff2');
+        }
+
+        @font-face {
+            font-family: 'Eczar Deva';
+            font-weight: 400 800;
+            font-display: swap;
+            src: url('/Projects/Playground/fonts/eczar-deva.woff2') format('woff2');
+        }
+
+        :root {
+            --night: #140A06;
+            --row: #2B1810;
+            --bone: #F3DFB8;
+            --dim: #B79A72;
+            --lamp: #F0A03C;
+            --glow: #FFE2A0;
+            --blood: #B3261A;
+            --hide: #1C0D07;
+            --skin: #7C2D13;
+            --cloth: #5A1510;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        body {
+            font-family: 'Eczar', Georgia, serif;
+            font-synthesis: none;
+            color: var(--bone);
+            background: var(--night);
+            line-height: 1.35;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        button {
+            font: inherit;
+            color: inherit;
+            border: 0;
+            background: none;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--lamp);
+            outline-offset: 2px;
+        }
+
+        .room {
+            width: 100%;
+            max-width: 30rem;
+            margin: 0 auto;
+            padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+        }
+
+        /* ── The stage: leather puppets behind a lamp-lit cloth ─────────── */
+
+        .stage {
+            position: relative;
+            overflow: hidden;
+            border: solid #3A1D10;
+            border-width: 5px 0;
+        }
+
+        .stage svg {
+            display: block;
+            width: 100%;
+            height: auto;
+            overflow: visible;
+        }
+
+        .lamp {
+            animation: flicker 3.4s ease-in-out infinite;
+        }
+
+        @keyframes flicker {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            22% {
+                opacity: 0.9;
+            }
+
+            31% {
+                opacity: 0.97;
+            }
+
+            58% {
+                opacity: 0.86;
+            }
+
+            71% {
+                opacity: 0.98;
+            }
+        }
+
+        .title {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding: 0.75rem 1.125rem 0.5rem;
+        }
+
+        .title h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .title [lang="hi"] {
+            font-family: 'Eczar Deva', 'Kohinoor Devanagari', sans-serif;
+            font-weight: 800;
+            color: var(--lamp);
+            margin-left: 0.3rem;
+        }
+
+        .title p {
+            color: var(--dim);
+            font-weight: 500;
+        }
+
+        /* Leather: dark hide, dyed parts, and holes the lamp shines through */
+        .hide {
+            fill: var(--hide);
+        }
+
+        .skin {
+            fill: var(--skin);
+            stroke: var(--hide);
+            stroke-width: 2;
+            stroke-linejoin: round;
+        }
+
+        .cloth {
+            fill: var(--cloth);
+            stroke: var(--hide);
+            stroke-width: 2;
+            stroke-linejoin: round;
+        }
+
+        .ghostly {
+            fill: #23403A;
+            stroke: var(--hide);
+            stroke-width: 2;
+            stroke-linejoin: round;
+        }
+
+        .holes {
+            fill: none;
+            stroke: var(--glow);
+            stroke-width: 2.4;
+            stroke-linecap: round;
+            stroke-dasharray: 0 6;
+        }
+
+        .fine {
+            stroke-width: 1.7;
+            stroke-dasharray: 0 4.4;
+        }
+
+        .hole {
+            fill: var(--glow);
+        }
+
+        .ink {
+            fill: none;
+            stroke: var(--hide);
+            stroke-width: 2;
+            stroke-linecap: round;
+        }
+
+        .hair {
+            fill: none;
+            stroke: var(--hide);
+            stroke-width: 3.2;
+            stroke-linecap: round;
+        }
+
+        .rod {
+            stroke: var(--hide);
+            stroke-width: 1.5;
+            opacity: 0.45;
+        }
+
+        .part {
+            transform-box: view-box;
+        }
+
+        /* Scenes */
+        .scene {
+            transition: opacity 0.45s;
+        }
+
+        .stage:not([data-scene="tree"]) .at-tree,
+        .stage[data-scene="tree"] .on-road {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* At the tree the king faces him; then the puppet is flipped, and off they go. */
+        #walker {
+            transition: transform 0.5s ease-in-out;
+        }
+
+        .stage[data-scene="tree"] #walker {
+            transform: translateX(536px) scaleX(-1);
+        }
+
+        .drift {
+            animation: drift 26s linear infinite paused;
+        }
+
+        .drift.near {
+            animation-duration: 9s;
+        }
+
+        .is-walking .drift {
+            animation-play-state: running;
+        }
+
+        @keyframes drift {
+            to {
+                transform: translateX(-390px);
+            }
+        }
+
+        .bob,
+        .leg,
+        .shin,
+        .arm,
+        .sway {
+            animation: 1.5s ease-in-out infinite paused;
+        }
+
+        .is-walking :is(.bob, .leg, .shin, .arm, .sway) {
+            animation-play-state: running;
+        }
+
+        .bob {
+            animation-name: bob;
+            animation-duration: 0.75s;
+        }
+
+        .leg {
+            animation-name: leg;
+        }
+
+        .shin {
+            animation-name: shin;
+        }
+
+        .arm {
+            animation-name: arm;
+        }
+
+        .sway {
+            animation-name: sway;
+        }
+
+        .far :is(.leg, .shin),
+        .far.leg {
+            animation-delay: -0.75s;
+        }
+
+        @keyframes bob {
+            50% {
+                transform: translateY(-3.5px);
+            }
+        }
+
+        @keyframes leg {
+
+            0%,
+            100% {
+                transform: rotate(-23deg);
+            }
+
+            50% {
+                transform: rotate(21deg);
+            }
+        }
+
+        @keyframes shin {
+
+            0%,
+            100% {
+                transform: rotate(3deg);
+            }
+
+            50% {
+                transform: rotate(8deg);
+            }
+
+            74% {
+                transform: rotate(44deg);
+            }
+        }
+
+        @keyframes arm {
+
+            0%,
+            100% {
+                transform: rotate(8deg);
+            }
+
+            50% {
+                transform: rotate(-9deg);
+            }
+        }
+
+        @keyframes sway {
+
+            0%,
+            100% {
+                transform: rotate(-2deg);
+            }
+
+            50% {
+                transform: rotate(3deg);
+            }
+        }
+
+        .hanging {
+            animation: hang 4.2s ease-in-out infinite;
+        }
+
+        @keyframes hang {
+
+            0%,
+            100% {
+                transform: rotate(-3.5deg);
+            }
+
+            50% {
+                transform: rotate(3.5deg);
+            }
+        }
+
+        /* His jaw flaps while he talks */
+        .jaw {
+            transition: transform 0.1s;
+        }
+
+        .is-talking .jaw {
+            animation: jaw 0.26s ease-in-out infinite alternate;
+        }
+
+        @keyframes jaw {
+            to {
+                transform: translateY(5px);
+            }
+        }
+
+        .lids {
+            animation: blink 4.6s linear infinite;
+        }
+
+        @keyframes blink {
+
+            0%,
+            94%,
+            100% {
+                transform: scaleY(0);
+            }
+
+            96%,
+            98% {
+                transform: scaleY(1);
+            }
+        }
+
+        /* The king's head: the longer he keeps quiet, the worse it gets */
+        .skull {
+            transform: scale(calc(1 + var(--ache, 0) * 0.55));
+            transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+        }
+
+        .ache {
+            opacity: calc(var(--ache, 0) * 0.85);
+            fill: #E33A1C;
+            transition: opacity 0.5s;
+        }
+
+        .crack {
+            fill: none;
+            stroke: var(--glow);
+            stroke-width: 2;
+            stroke-linejoin: round;
+            stroke-dasharray: 60 61;
+            stroke-dashoffset: calc(60.5 - max(0, var(--ache, 0) - 0.35) * 94);
+            transition: stroke-dashoffset 0.5s;
+        }
+
+        .is-aching .throb {
+            animation: throb var(--beat, 0.9s) ease-in-out infinite;
+        }
+
+        @keyframes throb {
+            30% {
+                transform: scale(1.09);
+            }
+        }
+
+        .is-headless .throb {
+            visibility: hidden;
+        }
+
+        .is-gone .rider {
+            visibility: hidden;
+        }
+
+        /* ── What he says ───────────────────────────────────────────────── */
+
+        .panel {
+            padding: 1.25rem 1.125rem 0;
+            min-height: 21.5rem;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel p {
+            text-wrap: pretty;
+        }
+
+        .line {
+            font-size: 1.375rem;
+            line-height: 1.38;
+            min-height: 9.75rem;
+        }
+
+        .line .word {
+            opacity: 0;
+            animation: word 0.35s ease-out forwards;
+        }
+
+        @keyframes word {
+            to {
+                opacity: 1;
+            }
+        }
+
+        .go {
+            align-self: stretch;
+            min-height: 3.25rem;
+            padding: 0.25rem 1.25rem;
+            border-radius: 4px;
+            background: var(--lamp);
+            color: var(--night);
+            font-weight: 700;
+            font-size: 1.1875rem;
+            line-height: 1.2;
+        }
+
+        .go:active {
+            transform: translateY(1px);
+        }
+
+        .quiet {
+            min-height: 2.75rem;
+            color: var(--dim);
+            font-weight: 500;
+            text-decoration: underline;
+            text-decoration-thickness: 1px;
+            text-underline-offset: 0.2em;
+        }
+
+        .ask {
+            font-size: 1.75rem;
+            font-weight: 700;
+            line-height: 1.15;
+            text-wrap: balance;
+        }
+
+        .curse {
+            color: var(--dim);
+            font-size: 1.0625rem;
+            margin: 0.375rem 0 0.875rem;
+        }
+
+        .curse.is-hot {
+            color: #FF8A5C;
+        }
+
+        .answers {
+            display: grid;
+            gap: 0.5rem;
+            list-style: none;
+        }
+
+        .answer {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            width: 100%;
+            min-height: 3.25rem;
+            padding: 0.5rem 0.875rem;
+            border-radius: 4px;
+            background: var(--row);
+            text-align: left;
+            font-size: 1.0625rem;
+            font-weight: 500;
+            line-height: 1.25;
+            overflow: hidden;
+        }
+
+        .answer>* {
+            position: relative;
+        }
+
+        .answer .bar {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: calc(var(--share, 0) * 100%);
+            background: #6B3714;
+            animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        @keyframes grow {
+            from {
+                width: 0;
+            }
+        }
+
+        .answer.is-yours {
+            box-shadow: inset 0 0 0 2px var(--lamp);
+        }
+
+        .answer .who {
+            display: block;
+            color: var(--lamp);
+            font-size: 0.9375rem;
+            font-weight: 600;
+        }
+
+        .answer .share {
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .verdict {
+            font-size: 1.375rem;
+            line-height: 1.32;
+            margin-bottom: 1rem;
+        }
+
+        .crowd {
+            color: var(--dim);
+            margin-top: 0.625rem;
+        }
+
+        .old {
+            margin-top: 1.125rem;
+            padding-top: 1rem;
+            border-top: 1px solid #47291A;
+            font-size: 1.125rem;
+            line-height: 1.42;
+        }
+
+        .old b {
+            display: block;
+            font-weight: 700;
+        }
+
+        .old cite {
+            display: block;
+            margin-top: 0.5rem;
+            font-style: normal;
+            font-size: 1rem;
+            color: var(--dim);
+        }
+
+        .actions {
+            display: grid;
+            gap: 0.375rem;
+            margin-top: 1.25rem;
+        }
+
+        .next {
+            text-align: center;
+            color: var(--dim);
+            margin-top: 0.5rem;
+        }
+
+        @media (hover: hover) {
+            button.answer:hover {
+                background: #3F2417;
+            }
+
+            .go:hover {
+                background: #FFB557;
+            }
+
+            .quiet:hover {
+                color: var(--bone);
+            }
+        }
+
+        /* Short phones: a smaller stage, so that the answers are on the screen too */
+        @media (max-height: 44rem) {
+            body:not(.is-embedded) .stage svg {
+                height: max(13rem, 40vh);
+            }
+
+            .line {
+                min-height: 9.5rem;
+            }
+        }
+
+        @media (max-width: 21rem) {
+
+            .line,
+            .verdict {
+                font-size: 1.25rem;
+            }
+
+            .ask {
+                font-size: 1.5rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.001s !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.001s !important;
+            }
+        }
+
+        .more {
+            display: block;
+            padding: 1rem;
+            text-align: center;
+            color: var(--dim);
+        }
+
+        .is-embedded .more {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="room" id="room">
+        <header class="title">
+            <h1>Betaal<span lang="hi">बेताल</span></h1>
+            <p id="night"></p>
+        </header>
+        <div class="stage" id="stage" data-scene="tree">
+            <svg viewBox="0 0 390 336" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Shadow puppets on a lamp-lit cloth: King Vikram and the ghost">
+                <defs>
+                    <radialGradient id="lamplight" gradientUnits="userSpaceOnUse" cx="195" cy="155" r="280">
+                        <stop offset="0" stop-color="#FFD587" />
+                        <stop offset="0.38" stop-color="#F3A541" />
+                        <stop offset="0.72" stop-color="#C5601F" />
+                        <stop offset="1" stop-color="#5E220E" />
+                    </radialGradient>
+                    <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse">
+                        <path d="M0 0H4M0 2H4" stroke="#8A3A10" stroke-width="0.5" opacity="0.16" />
+                        <path d="M0 0V4M2 0V4" stroke="#FFF1C9" stroke-width="0.5" opacity="0.13" />
+                    </pattern>
+                    <!-- His face, chin at 0,0 -->
+                    <g id="face">
+                        <path class="ghostly" d="M-17 -26 -37 -40 -30 -16 -16 -14ZM17 -26 37 -40 30 -16 16 -14Z" />
+                        <path class="ghostly" d="M-19 -18Q-24 -40 -13 -51 0 -61 13 -51 24 -40 19 -18 14 -5 0 0 -14 -5 -19 -18Z" />
+                        <path class="holes fine" d="M-13 -44Q0 -54 13 -44" />
+                        <circle class="hole" cx="-8.5" cy="-30" r="7.2" />
+                        <circle class="hole" cx="8.5" cy="-30" r="7.2" />
+                        <circle class="hide pupil" cx="-7" cy="-29" r="2.6" />
+                        <circle class="hide pupil" cx="10" cy="-29" r="2.6" />
+                        <path class="ink" d="M-17 -40 -4 -36M17 -40 4 -36" stroke-width="3" />
+                        <path class="hide" d="M-2.5 -21 0 -25 2.5 -21Z" />
+                        <g class="jaw">
+                            <path class="ghostly" d="M-13 -13Q0 -7 13 -13 11 0 0 4 -11 0 -13 -13Z" />
+                        </g>
+                        <path class="hole" d="M-14 -15Q0 -9 14 -15 9 -5 0 -5 -9 -5 -14 -15Z" />
+                        <path class="ink" d="M-8 -13V-7M-3 -11.500V-5.500M3 -11.500V-5.500M8 -13V-7" stroke-width="1.600" />
+                    </g>
+                    <!-- One stretch of road, repeated -->
+                    <g id="road">
+                        <path class="hide" d="M0 300Q60 290 120 298 200 306 270 296 340 290 390 300V336H0Z" />
+                        <path class="holes fine" d="M8 309Q80 300 150 307 230 314 300 305 350 301 384 308" />
+                        <path class="ink" d="M40 296q-3-9-8-12M43 295q0-10 3-15M47 296q4-8 10-10M226 301q-4-8-9-10M230 301q0-9 2-14M234 301q4-7 9-9M340 294q-2-8-7-11M344 293q1-9 4-13" />
+                        <g transform="translate(150 296)">
+                            <path class="hide" d="M-13 3Q-16 -14 0 -15 16 -14 13 3 7 6 6 9H-6Q-7 6 -13 3Z" />
+                            <circle class="hole" cx="-5" cy="-3" r="3.300" />
+                            <circle class="hole" cx="5" cy="-3" r="3.300" />
+                            <path class="hole" d="M-1.500 3 0 0 1.500 3Z" />
+                        </g>
+                        <g transform="translate(296 293) rotate(-16) scale(0.720)">
+                            <path class="hide" d="M-13 3Q-16 -14 0 -15 16 -14 13 3 7 6 6 9H-6Q-7 6 -13 3Z" />
+                            <circle class="hole" cx="-5" cy="-3" r="3.300" />
+                            <circle class="hole" cx="5" cy="-3" r="3.300" />
+                        </g>
+                    </g>
+                    <!-- Things far off: palms, a pyre, a temple -->
+                    <g id="far" opacity="0.5">
+                        <path class="hide" d="M0 296Q90 276 190 286 300 296 390 296V336H0Z" />
+                        <g transform="translate(58 284)">
+                            <path class="ink" d="M0 4Q5 -40 -2 -82" stroke-width="5" />
+                            <path class="hide" d="M-2 -82Q-24 -98 -42 -78 -22 -86 -2 -80 -26 -76 -34 -56 -18 -72 -1 -79 -12 -62 -8 -46 0 -62 1 -79 12 -62 22 -54 18 -72 2 -81 24 -84 38 -66 28 -92 0 -83 6 -100 20 -104 -2 -104 -2 -82Z" />
+                        </g>
+                        <g transform="translate(212 288)">
+                            <path class="hide" d="M-26 4H26V-4H-26ZM-20 -5H20V-12H-20Z" />
+                            <path d="M-14 -12Q-22 -30 -8 -42 -8 -32 -2 -30 -4 -48 8 -58 6 -42 14 -36 20 -22 13 -12Z" fill="#FFE9B0" />
+                        </g>
+                        <g transform="translate(318 290)">
+                            <path class="hide" d="M-30 6V-34H-24Q-22 -78 0 -96 22 -78 24 -34H30V6Z" />
+                            <path class="ink" d="M0 -96V-110M0 -110 12 -105 0 -100" />
+                            <path d="M-7 6V-14Q0 -24 7 -14V6Z" fill="#F3A541" />
+                        </g>
+                    </g>
+                </defs>
+
+                <g class="lamp">
+                    <rect x="-300" width="990" height="336" fill="url(#lamplight)" />
+                </g>
+                <circle cx="316" cy="92" r="24" fill="#FFE9B0" opacity="0.7" />
+                <rect x="-300" width="990" height="336" fill="url(#weave)" />
+
+                <g class="drift">
+                    <use href="#far" x="-390" />
+                    <use href="#far" />
+                    <use href="#far" x="390" />
+                    <use href="#far" x="780" />
+                </g>
+                <g class="drift near">
+                    <use href="#road" x="-390" />
+                    <use href="#road" />
+                    <use href="#road" x="390" />
+                    <use href="#road" x="780" />
+                </g>
+
+                <!-- The tree, with him on it -->
+                <g class="scene at-tree" id="treeScene">
+                    <path class="hide" d="M36 312Q58 280 54 226 50 176 78 142 60 128 34 132 62 116 88 128 86 98 62 78 92 88 104 118 118 92 152 82 130 102 124 126 166 108 214 116 262 122 288 106 268 132 220 130 170 128 134 144 112 170 112 226 112 282 132 312Z" />
+                    <path class="holes" d="M66 290Q80 250 78 214 78 178 98 152" />
+                    <path class="holes" d="M96 288Q98 250 95 218 96 182 116 154" />
+                    <path class="holes fine" d="M136 133Q180 116 230 123" />
+                    <g>
+                        <path class="hide" d="M-6 96Q-8 62 24 58 34 26 70 36 96 8 130 32 166 22 176 56 206 66 196 92 206 118 172 116 150 134 126 116 104 132 82 114 54 130 38 110 6 120 -6 96Z" />
+                        <path class="holes" d="M8 94Q12 74 34 72 46 46 72 52 98 28 124 48 154 42 162 68 184 74 180 92 176 106 158 102 142 116 124 102 104 116 84 100 60 112 46 98 20 106 8 94Z" />
+                        <path class="holes fine" d="M34 88Q60 66 90 78 120 62 152 86" />
+                    </g>
+                    <path class="ink" d="M150 128v34M166 126v22M250 124v26M268 120v16" stroke-width="2.500" />
+                    <g transform="translate(210 122)">
+                        <g class="hanging">
+                            <path class="ghostly" d="M-10 -2 -7 46 -2 47 -3 -2ZM10 -2 7 46 2 47 3 -2Z" />
+                            <path class="ink" d="M-12 -3H-1M12 -3H1" stroke-width="5" />
+                            <path class="ghostly" d="M-10 44Q-16 74 -11 98H11Q16 74 10 44Z" />
+                            <path class="holes fine" d="M-7 58H8M-8 68H9M-8 78H9M-7 88H8" />
+                            <path class="cloth" d="M-13 40H13L16 58 8 54 0 62 -8 54 -16 58Z" />
+                            <path class="ghostly" d="M-10 92Q-30 110 -26 142L-21 141Q-22 116 -7 100ZM10 92Q30 110 26 142L21 141Q22 116 7 100Z" />
+                            <path class="ink" d="M-26 142l-4 9M-23 142v10M-21 141l4 8M26 142l4 9M23 142v10M21 141l-4 8" />
+                            <path class="hair" d="M-14 146q-6 16-2 34M-7 152q-4 18 0 36M0 153q2 18-1 38M7 152q5 16 2 34M14 146q7 16 1 32" />
+                            <g transform="translate(0 97) rotate(180)">
+                                <use href="#face" />
+                            </g>
+                        </g>
+                    </g>
+                </g>
+
+                <!-- The king, and him riding on his back -->
+                <g id="walker">
+                    <g transform="translate(206 206)">
+                        <g class="bob">
+                            <path class="rod" d="M4 -30V140" />
+                            <!-- far leg and arm -->
+                            <g class="far leg">
+                                <path class="skin" d="M-9 -4H9L7 48H-6Z" />
+                                <g transform="translate(0 45)">
+                                    <g class="shin">
+                                        <path class="skin" d="M-6 -3H7L6 40Q18 41 24 48H-6Z" />
+                                    </g>
+                                </g>
+                            </g>
+                            <g transform="translate(12 -66)">
+                                <g class="arm">
+                                    <path class="skin" d="M-5 -4 6 -4 20 28 32 40 27 46 10 34Z" />
+                                </g>
+                            </g>
+
+                            <!-- him, from the waist: behind the king -->
+                            <g class="rider">
+                                <g transform="translate(-26 -56)">
+                                    <g class="sway">
+                                        <path class="hair" d="M-12 -92q-26 22-26 62M-6 -96q-32 34-24 82M-2 -90q-26 40-14 92M-16 -84q-24 16-30 44" />
+                                        <path class="ghostly" d="M-8 -46Q-30 -26 -24 10 -20 34 0 38L16 26Q8 0 14 -34Z" />
+                                        <path class="holes fine" d="M-14 -24Q-4 -18 8 -22M-19 -10Q-6 -4 8 -8M-19 4Q-6 10 9 6M-15 18Q-4 22 9 19" />
+                                    </g>
+                                </g>
+                            </g>
+
+                            <!-- the king -->
+                            <path class="skin" d="M-16 6Q-21 -34 -17 -62 -14 -78 4 -79 21 -78 21 -60 22 -32 16 6Z" />
+                            <path class="holes fine" d="M-11 -68Q4 -46 17 -68" />
+                            <path class="holes fine" d="M-12 -62Q4 -36 18 -62" />
+                            <path class="hide" d="M-19 -4H19V7H-19Z" />
+                            <path class="holes fine" d="M-15 1.500H17" />
+
+                            <!-- near leg -->
+                            <g class="leg">
+                                <path class="skin" d="M-10 -4H10L8 48H-7Z" />
+                                <g transform="translate(0 45)">
+                                    <g class="shin">
+                                        <path class="skin" d="M-7 -3H8L7 40Q20 41 27 48H-7Z" />
+                                        <path class="holes fine" d="M-4 33H6" />
+                                        <path class="hide" d="M-8 24H8V28H-8Z" />
+                                    </g>
+                                </g>
+                            </g>
+                            <path class="cloth" d="M-20 2H20Q30 34 34 58 20 52 12 62 4 52 -4 62 -12 52 -20 60 -28 52 -34 57 -30 28 -20 2Z" />
+                            <path class="holes" d="M-27 46Q-20 42 -12 50 -4 42 4 50 12 42 20 44 24 42 27 47" />
+                            <path class="holes fine" d="M-22 26Q0 32 24 26M-19 14Q0 19 20 14" />
+                            <path class="cloth" d="M-3 4H9L13 66 3 76 -7 66Z" />
+                            <path class="holes fine" d="M3 12V66" />
+                            <!-- sword -->
+                            <path class="hide" d="M-18 6 -58 52 -62 50 -24 0Z" />
+                            <path class="holes fine" d="M-26 12 -54 44" />
+
+                            <!-- his leg and arm come round the front -->
+                            <g class="rider">
+                                <path class="ghostly" d="M-20 -26Q2 -30 20 -20 27 -15 22 -6L16 16 9 14 13 -8Q0 -16 -18 -10Z" />
+                                <path class="ink" d="M9 14l-2 9M12 15l2 9M16 16l5 7" />
+                                <path class="ghostly" d="M-26 -88Q-6 -84 8 -72 18 -62 15 -48L9 -49Q10 -60 1 -66 -10 -74 -28 -76Z" />
+                                <path class="ink" d="M9 -49l-3 9M12 -48v10M15 -48l4 8" />
+                            </g>
+
+                            <!-- the king's head -->
+                            <g transform="translate(6 -78)">
+                                <g class="skull">
+                                    <g class="throb">
+                                        <path class="skin" d="M-10 3Q-9 -4 -14 -12 -22 -26 -15 -40H12L14 -32Q19 -26 24 -20 21 -17 16 -17L19 -13 15 -11 18 -8Q17 1 7 1L6 4Z" />
+                                        <path class="ache" d="M-10 3Q-9 -4 -14 -12 -22 -26 -15 -40H12L14 -32Q19 -26 24 -20 21 -17 16 -17L19 -13 15 -11 18 -8Q17 1 7 1L6 4Z" />
+                                        <path class="hole" d="M2 -28Q8 -34 15 -28 9 -23 2 -28Z" />
+                                        <circle class="hide" cx="10" cy="-28" r="2.500" />
+                                        <path class="ink" d="M0 -34Q7 -39 14 -35" stroke-width="2.600" />
+                                        <path class="hide" d="M18 -15Q8 -18 4 -11 0 -4 -6 -9 -4 0 5 -4 12 -8 17 -12Z" />
+                                        <circle class="hide" cx="-9" cy="-14" r="6" />
+                                        <circle class="hole" cx="-9" cy="-14" r="2.600" />
+                                        <path class="hide" d="M-19 -36H16L17 -44Q12 -50 14 -56 8 -58 9 -66 2 -68 0 -82 -6 -70 -11 -67 -10 -58 -17 -56 -15 -50 -20 -44Z" />
+                                        <path class="holes fine" d="M-15 -41H13M-12 -50H9M-7 -59H4" />
+                                        <circle class="hole" cx="-1" cy="-69" r="2.400" />
+                                        <path class="crack" pathLength="60" d="M-2 -78 3 -62 -5 -50 4 -38 -2 -24 6 -12" />
+                                        <path class="crack" pathLength="60" d="M-18 -46 -8 -38 -12 -26 -4 -18" />
+                                        <path class="crack" pathLength="60" d="M15 -46 8 -40 14 -34" />
+                                    </g>
+                                </g>
+                            </g>
+
+                            <!-- his head, at the king's ear -->
+                            <g class="rider">
+                                <g transform="translate(-34 -92)">
+                                    <g class="sway" id="riderHead">
+                                        <use href="#face" />
+                                        <g class="lids" style="transform-origin: 0 -30px">
+                                            <circle cx="-8.500" cy="-30" r="8" fill="#23403A" />
+                                            <circle cx="8.500" cy="-30" r="8" fill="#23403A" />
+                                        </g>
+                                        <path class="hair" d="M-12 -52q-14 6-20 26M-6 -56q-20 2-30 22M8 -56q10 0 16 10" />
+                                    </g>
+                                </g>
+                            </g>
+                        </g>
+                    </g>
+                </g>
+
+                <g id="bits"></g>
+                <g id="flyer" opacity="0">
+                    <use href="#face" />
+                    <path class="hair" d="M-12 -52q-30 2-46 22M-6 -56q-36-6-56 10M4 -57q-30-18-60-10" />
+                    <path class="ghostly" d="M-12 -2Q-40 6 -70 -4 -44 14 -10 10Z" />
+                </g>
+            </svg>
+        </div>
+
+        <div class="panel" id="panel" aria-live="polite"></div>
+        <a class="more" href="/Projects/Playground/">More games in the Playground</a>
+    </main>
+
+    <script type="module" src="/Projects/Playground/betaal/game.js?v=260fd614"></script>
+</body>
+
+</html>

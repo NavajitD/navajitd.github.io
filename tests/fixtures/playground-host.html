@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>A site that embeds the Playground</title>
+<!-- For tests/e2e/playground.spec.js. Opened from localhost, so the games on 127.0.0.1 are on another origin.
+     ?tags=[{"id":"a","attributes":{"game":"betaal","tale":"lion"}}] -->
+<body>
+<script>
+  window.heard = [];
+  for (const type of ['ready', 'start', 'burst', 'dip', 'sky', 'call', 'settled', 'letter', 'word', 'lamp', 'guess', 'end']) {
+    document.addEventListener('playground:' + type, ({ target, detail }) => window.heard.push({ id: target.id, type, detail }));
+  }
+  for (const { id, attributes = {} } of JSON.parse(new URLSearchParams(location.search).get('tags') || '[]')) {
+    const game = document.createElement('playground-game');
+    game.id = id;
+    for (const [name, value] of Object.entries(attributes)) game.setAttribute(name, value);
+    document.body.append(game);
+  }
+</script>
+<script src="http://127.0.0.1:8765/Projects/Playground/embed.js" async></script>

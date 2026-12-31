@@ -1446,61 +1446,61 @@ chop suey, american chopsuey
 `;
 
 const ANIMAL = `
-dog, kutta, puppy, pup
-cat, billi, kitten
-lion, sher, babbar sher, singh
-tiger, bagh, baagh
-elephant, haathi, hathi, gaj
-cow, gaay, gai, calf, bachhda
-monkey, bandar
+dog, kutta, puppy, pup, kukur
+cat, billi, kitten, biral, beral
+lion, sher, babbar sher, singh, singho, shingho
+tiger, bagh, baagh, bengal tiger, royal bengal tiger
+elephant, haathi, hathi, gaj, hati
+cow, gaay, gai, calf, bachhda, goru, bachhur
+monkey, bandar, banor, bandor
 horse, ghoda, ghora, stallion, mare
-rabbit, khargosh
-goat, bakri, bakra
-buffalo, bhains, water buffalo
-camel, oont, unt
+rabbit, khargosh, khorgosh
+goat, bakri, bakra, chhagol, chagol
+buffalo, bhains, water buffalo, mohish, mosh
+camel, oont, unt, ut
 donkey, gadha
-snake, saanp, sanp
-bear, bhalu, black bear, brown bear, grizzly bear, grizzly
-deer, hiran
-mouse, chuha
-fox, lomdi, fennec fox, arctic fox, red fox
-wolf, bhediya
-peacock, mor, peafowl, peahen
-parrot, tota
-crow, kauwa, kauva
-pig, suar
-sheep, bhed, lamb, memna
-giraffe
+snake, saanp, sanp, shap, saap
+bear, bhalu, black bear, brown bear, grizzly bear, grizzly, bhalluk, bhaluk
+deer, hiran, horin
+mouse, chuha, idur, indur
+fox, lomdi, fennec fox, arctic fox, red fox, khek shiyal
+wolf, bhediya, nekre, nekre bagh
+peacock, mor, peafowl, peahen, moyur
+parrot, tota, tiya, tiya pakhi
+crow, kauwa, kauva, kak, kaak
+pig, suar, shuor, shukor
+sheep, bhed, lamb, memna, bhera
+giraffe, jiraf
 zebra
 cheetah
-leopard, tendua
+leopard, tendua, chitabagh
 panther
-crocodile, magarmachh, magarmach
+crocodile, magarmachh, magarmach, kumir
 alligator
-frog, mendak
-toad
-tortoise, kachhua, kachua
-turtle, sea turtle
-squirrel, gilhari
-lizard, chhipkali, chipkali
-rhinoceros, gainda, rhino
-hippopotamus, hippo, dariyai ghoda
+frog, mendak, byang, bang
+toad, kuno byang
+tortoise, kachhua, kachua, kochchhop, kochhop, kochchop
+turtle, sea turtle, kachhim
+squirrel, gilhari, kathbirali, kathberali
+lizard, chhipkali, chipkali, tiktiki
+rhinoceros, gainda, rhino, gondar
+hippopotamus, hippo, dariyai ghoda, jolohosti, jolhosti
 kangaroo
 panda
 koala
 gorilla
 chimpanzee, chimp
 orangutan
-langur
+langur, hanuman
 lemur
 baboon
-gibbon, hoolock gibbon
+gibbon, hoolock gibbon, ulluk
 macaque, rhesus macaque, lion tailed macaque, bonnet macaque
 sloth, sloth bear
-ox, bail, bull, bullock
+ox, bail, bull, bullock, bolod, shar
 nilgai, blue bull
 blackbuck, krishna mrig
-chital, spotted deer
+chital, spotted deer, chitra horin
 sambar
 barasingha, swamp deer
 sangai
@@ -1517,16 +1517,16 @@ ibex
 bharal, blue sheep
 urial
 hangul, kashmir stag
-musk deer, kasturi mrig
-muntjac, barking deer
+musk deer, kasturi mrig, kosturi mrigo
+muntjac, barking deer, maya horin
 mouse deer
 moose
 elk
 reindeer
 llama
 alpaca
-hyena, lakadbaggha
-jackal, siyar, geedar
+hyena, lakadbaggha, hayna, haina
+jackal, siyar, geedar, shiyal, sheyal
 dhole
 coyote
 jaguar
@@ -1536,33 +1536,33 @@ caracal
 ocelot
 snow leopard, him tendua
 clouded leopard
-fishing cat
-jungle cat
-civet
-mongoose, nevla
+fishing cat, baghrol, mechho bagh, mecho biral
+jungle cat, bon biral
+civet, gondhogokul, khotash, bham
+mongoose, nevla, beji
 meerkat
-otter, udbilav
+otter, udbilav, bhodor, udbiral
 badger
 honey badger, ratel
 weasel
 skunk
 raccoon
-red panda
+red panda, lal panda
 binturong
 polar bear
 seal
 walrus
 sea lion
-dolphin, gangetic dolphin, susu
-whale, humpback whale
+dolphin, gangetic dolphin, susu, shushuk
+whale, humpback whale, timi
 blue whale
 porpoise
 dugong, sea cow
 manatee
-shark, hammerhead shark, great white shark, tiger shark
+shark, hammerhead shark, great white shark, tiger shark, hangor
 hedgehog
-porcupine, sahi
-pangolin
+porcupine, sahi, shojaru
+pangolin, bonrui
 anteater
 armadillo
 aardvark
@@ -1573,7 +1573,7 @@ wombat
 wallaby
 tasmanian devil
 mole
-shrew
+shrew, chhucho
 rat
 hamster
 guinea pig
@@ -1582,138 +1582,138 @@ beaver
 chinchilla
 capybara
 hare
-bat, chamgadar
+bat, chamgadar, badur, chamchike
 flying fox
 flying squirrel
-wild boar, jungli suar, boar
+wild boar, jungli suar, boar, bon shuor
 warthog
 okapi
 tapir
 wildebeest
-mule, khachchar
+mule, khachchar, khochchor
 pony
 wild ass, khur
-python, ajgar
-cobra, nag, naag, king cobra
-viper
-krait, karait
-rat snake, dhaman
+python, ajgar, ajogor
+cobra, nag, naag, king cobra, gokhro, keute, shonkhochur
+viper, chondrobora
+krait, karait, kalach
+rat snake, dhaman, darash
 anaconda
 rattlesnake
 boa
-chameleon, girgit
+chameleon, girgit, girgiti
 gecko, tokay gecko
 iguana
-monitor lizard, goh
+monitor lizard, goh, goshap
 komodo dragon
-gharial
+gharial, mecho kumir
 salamander
 newt
-fish, machli, machhli, machhi
+fish, machli, machhli, machhi, machh, mach
 rohu, rui
 hilsa, ilish
 catla, katla
 goldfish
 tuna
 salmon
-catfish, magur
-eel
+catfish, magur, shingi
+eel, baan machh
 seahorse
-starfish
-stingray, manta ray
+starfish, tara machh
+stingray, manta ray, shonkor machh
 swordfish
 piranha
 clownfish
 octopus
 squid
 jellyfish
-crab, kekda
+crab, kekda, kankra, kakra
 lobster
-prawn, jhinga, shrimp
-oyster
-snail, ghongha
+prawn, jhinga, shrimp, chingri, golda chingri, bagda chingri
+oyster, jhinuk
+snail, ghongha, shamuk, gugli
 slug
-leech, jonk
-earthworm, kenchua, worm
-ant, cheenti, chinti
-bee, madhumakkhi, honeybee
-fly, makkhi, housefly
-mosquito, machhar, machchhar
-cockroach, tilchatta
-butterfly, titli
+leech, jonk, jok
+earthworm, kenchua, worm, kencho
+ant, cheenti, chinti, pipre, pinpre
+bee, madhumakkhi, honeybee, moumachhi, moumachi
+fly, makkhi, housefly, machi
+mosquito, machhar, machchhar, mosha
+cockroach, tilchatta, arshola, telapoka
+butterfly, titli, projapoti
 moth
-spider, makdi
-scorpion, bichhu, bichchhu
-beetle
+spider, makdi, makorsha
+scorpion, bichhu, bichchhu, bichhe, kankra bichhe
+beetle, gubre poka
 ladybird, ladybug
-grasshopper, tidda
-locust, tiddi
-cricket, jhingur
-dragonfly
-firefly, jugnu, glowworm
-wasp
-hornet
-termite, deemak
-bedbug, khatmal
-louse, lice, joon
+grasshopper, tidda, ghash foring
+locust, tiddi, pongopal
+cricket, jhingur, jhijhi poka
+dragonfly, foring, phoring
+firefly, jugnu, glowworm, jonaki
+wasp, bolta
+hornet, bhimrul
+termite, deemak, ui poka
+bedbug, khatmal, chharpoka
+louse, lice, joon, ukun
 flea
 tick
-centipede, kankhajura
-millipede
+centipede, kankhajura, tentul bichhe
+millipede, kenno
 praying mantis, mantis
-caterpillar
-sparrow, gauraiya, chidiya
-pigeon, kabutar
-owl, ullu, barn owl
-eagle, garud
-kite, cheel
+caterpillar, shuopoka
+sparrow, gauraiya, chidiya, chorui, charui
+pigeon, kabutar, payra
+owl, ullu, barn owl, pecha, pencha
+eagle, garud, igol
+kite, cheel, chil
 hawk
-falcon
-vulture, giddh
-cuckoo, koel, koyal
-myna, maina, mynah
-bulbul
+falcon, baaz, baaj
+vulture, giddh, shokun
+cuckoo, koel, koyal, kokil
+myna, maina, mynah, moyna, shalik
+bulbul, bulbuli
 hen, murgi, chicken
-rooster, murga
-duck, batakh
-goose
-swan, hans
-crane, saras, sarus crane
-stork
+rooster, murga, morog
+duck, batakh, hash, patihash
+goose, rajhash
+swan, hans, rajhansh
+crane, saras, sarus crane, sharosh
+stork, shamukkhol
 heron
-egret, bagula
+egret, bagula, bok
 flamingo
 pelican
 penguin
-ostrich, shuturmurg
+ostrich, shuturmurg, utpakhi
 emu
 turkey
 quail, bater
-partridge, teetar, titar
-kingfisher, kilkila
-woodpecker, kathphodwa
-hoopoe, hudhud
-hornbill, dhanesh
-sunbird
+partridge, teetar, titar, titir
+kingfisher, kilkila, machhranga, machranga
+woodpecker, kathphodwa, kaththokra
+hoopoe, hudhud, mohonchura
+hornbill, dhanesh, dhonesh
+sunbird, moutushi
 hummingbird
 robin
 magpie
 nightingale
-swallow
-seagull, gull
+swallow, ababil
+seagull, gull, gangchil
 albatross
 puffin
 toucan
 macaw
 cockatoo
-lapwing, titahri
-drongo
+lapwing, titahri, hottiti
+drongo, finge, phinge
 great indian bustard, godawan, bustard
-jungle fowl
-raven
-bird
-insect
-ape
+jungle fowl, bon morog
+raven, darkak
+bird, pakhi, panchhi
+insect, poka
+ape, bonmanush
 killer whale, orca
 narwhal
 beluga, beluga whale
@@ -1728,14 +1728,14 @@ marmot
 pika
 vole
 lemming
-loris, slender loris, slow loris
+loris, slender loris, slow loris, lojjaboti banor
 tarsier
 marmoset
 nilgiri tahr, tahr, himalayan tahr
 takin
 goral
 serow
-hog deer
+hog deer, para horin
 zebu
 sardine
 mackerel, bangda
@@ -1753,10 +1753,10 @@ krill
 sea urchin
 coral
 cicada
-silkworm, resham keeda
+silkworm, resham keeda, reshom poka
 aphid
 horsefly
-dove, fakhta
+dove, fakhta, ghughu
 ibis
 kookaburra
 canary
@@ -1771,7 +1771,7 @@ condor
 osprey
 cassowary
 kiwi
-cormorant
+cormorant, pankouri
 spoonbill
 moorhen
 coot
@@ -1780,13 +1780,13 @@ plover
 sandpiper
 tern
 barbet
-roller, neelkanth, indian roller
+roller, neelkanth, indian roller, nilkontho
 shrike
 babbler
 munia
-weaver bird, baya
-tailorbird
-treepie
+weaver bird, baya, babui
+tailorbird, tuntuni
+treepie, harichacha
 monal, himalayan monal
 tragopan
 pheasant, kalij pheasant
@@ -1795,60 +1795,67 @@ guineafowl
 dodo
 dinosaur
 mammoth
+doyel, magpie robin, oriental magpie robin
+waterhen, dahuk, white breasted waterhen
+barramundi, bhetki, vetki
+pabda
+chitol
+tangra
+koi, koi fish
 `;
 
 const PRODUCE = `
 mango, aam
-apple, seb
-banana, kela
-potato, aloo, aaloo, alu
-tomato, tamatar, cherry tomato
-onion, pyaz, pyaaz
-orange, santra, narangi, blood orange
-grape, angoor, grapes
-carrot, gajar
-watermelon, tarbuz, tarbooz
-okra, bhindi, ladyfinger, ladies finger
+apple, seb, aapel
+banana, kela, kola, kala
+potato, aloo, aaloo, alu, gol alu
+tomato, tamatar, cherry tomato, bilati begun
+onion, pyaz, pyaaz, peyaj, piyaj
+orange, santra, narangi, blood orange, komola, komola lebu
+grape, angoor, grapes, angur
+carrot, gajar, gajor
+watermelon, tarbuz, tarbooz, tormuj
+okra, bhindi, ladyfinger, ladies finger, dhyarosh, dherosh
 brinjal, baingan, eggplant, aubergine, baigan, begun
-spinach, palak
-cauliflower, gobi, phool gobi, gobhi
-cabbage, patta gobi, band gobi, patta gobhi, red cabbage, purple cabbage
-pea, matar, peas, mutter
-papaya, papita
-guava, amrud, amrood
-pineapple, ananas
+spinach, palak, palong, palong shaak
+cauliflower, gobi, phool gobi, gobhi, fulkopi, phulkopi
+cabbage, patta gobi, band gobi, patta gobhi, red cabbage, purple cabbage, bandhakopi, badhakopi
+pea, matar, peas, mutter, motorshuti, koraishuti
+papaya, papita, pepe
+guava, amrud, amrood, peyara
+pineapple, ananas, anaros, anarosh
 strawberry
-cucumber, kheera, khira
-radish, mooli, muli
-lemon, nimbu, lime
-pomegranate, anar, anaar
-coconut, nariyal
-chilli, mirchi, mirch, chili, hari mirch, green chilli
-ginger, adrak
-garlic, lehsun, lahsun
+cucumber, kheera, khira, shosha, shasha
+radish, mooli, muli, mulo
+lemon, nimbu, lime, lebu, pati lebu, kagji lebu
+pomegranate, anar, anaar, bedana, dalim
+coconut, nariyal, narkel, narikel, daab
+chilli, mirchi, mirch, chili, hari mirch, green chilli, lonka, kancha lonka, morich
+ginger, adrak, ada
+garlic, lehsun, lahsun, roshun, rosun
 capsicum, shimla mirch, bell pepper
-pumpkin, kaddu, sitaphal kaddu
+pumpkin, kaddu, sitaphal kaddu, kumro, mishti kumro
 beetroot, chukandar, beet
-bitter gourd, karela, bitter melon
-bottle gourd, lauki, ghiya, doodhi, dudhi
-ridge gourd, tori, turai, torai
-sponge gourd, nenua, gilki
-snake gourd, chichinda
+bitter gourd, karela, bitter melon, korola, uchhe
+bottle gourd, lauki, ghiya, doodhi, dudhi, lau
+ridge gourd, tori, turai, torai, jhinge
+sponge gourd, nenua, gilki, dhundul
+snake gourd, chichinda, chichinge
 pointed gourd, parwal, parval, potol
-ash gourd, petha, winter melon
-ivy gourd, kundru, tindora, tendli
+ash gourd, petha, winter melon, chalkumro
+ivy gourd, kundru, tindora, tendli, telakucha
 apple gourd, tinda
-spine gourd, kakrol, kantola, kankoda
-jackfruit, kathal
-custard apple, sitaphal, sharifa
-sapodilla, chikoo, chiku, sapota, cheeku
-java plum, jamun
-lychee, litchi, leechi
-jujube, ber
-gooseberry, amla, aonla
-tamarind, imli
-sweet lime, mosambi, mausambi, musambi
-muskmelon, kharbuja, kharbooja
+spine gourd, kakrol, kantola, kankoda, kankrol
+jackfruit, kathal, kanthal, echor, enchor
+custard apple, sitaphal, sharifa, ata
+sapodilla, chikoo, chiku, sapota, cheeku, sobeda, sofeda
+java plum, jamun, jaam, kalo jaam
+lychee, litchi, leechi, lichu
+jujube, ber, kul, boroi
+gooseberry, amla, aonla, amloki
+tamarind, imli, tetul, tentul
+sweet lime, mosambi, mausambi, musambi, mosambi lebu
+muskmelon, kharbuja, kharbooja, phuti, bangi
 cantaloupe
 pear, nashpati
 peach, aadoo, aadu, aru
@@ -1856,58 +1863,58 @@ plum, aloo bukhara
 apricot, khubani, khumani
 cherry
 kiwi, kiwifruit
-fig, anjeer
-date, khajoor, khajur
-mulberry, shahtoot, shehtoot
+fig, anjeer, dumur
+date, khajoor, khajur, khejur
+mulberry, shahtoot, shehtoot, tut
 blueberry
 raspberry
 blackberry
 cranberry
-star fruit, kamrakh, carambola
+star fruit, kamrakh, carambola, kamranga
 dragon fruit, kamalam, pitaya
 passion fruit
 avocado, butter fruit
-wood apple, bael, bel, kaitha
+wood apple, bael, bel, kaitha, kodbel, kotbel
 phalsa, falsa
-karonda, karvanda
+karonda, karvanda, koromcha
 kokum
 jicama, mishrikand
-water chestnut, singhara
-palmyra palm fruit, tadgola, ice apple, taal, nungu
+water chestnut, singhara, paniphal
+palmyra palm fruit, tadgola, ice apple, taal, nungu, talshansh, tal shash
 rambutan
 mangosteen
 durian
 persimmon, ram phal, japani phal
 grapefruit
-pomelo, chakotra, batabi lebu
+pomelo, chakotra, batabi lebu, jambura
 tangerine
 clementine
 kinnow, kinu
-sugarcane, ganna
-sweet potato, shakarkand
-taro, arbi, arvi, colocasia
-elephant foot yam, jimikand, suran, yam, ole
-cassava, tapioca
+sugarcane, ganna, akh
+sweet potato, shakarkand, ranga alu, mishti alu
+taro, arbi, arvi, colocasia, kochu
+elephant foot yam, jimikand, suran, yam, ole, ol
+cassava, tapioca, shimul alu
 lotus root, kamal kakdi, kamalgatta, bhein
-drumstick, sahjan, moringa, sehjan
-turnip, shalgam, shaljam
-kohlrabi, ganth gobi, knol khol
+drumstick, sahjan, moringa, sehjan, shojne danta, sojne danta, shojne
+turnip, shalgam, shaljam, shalgom
+kohlrabi, ganth gobi, knol khol, olkopi
 cluster beans, gwar, guar
 french beans, beans, green beans, fansi
-broad beans, sem, papdi
-fenugreek, methi
-mustard greens, sarson
-coriander, dhaniya, dhania, cilantro
+broad beans, sem, papdi, shim
+fenugreek, methi, methi shaak
+mustard greens, sarson, shorshe shaak
+coriander, dhaniya, dhania, cilantro, dhonepata
 mint, pudina
-curry leaves, kadi patta, kari patta
-amaranth, chaulai, lal saag, red spinach, tambdi bhaji
-bathua
+curry leaves, kadi patta, kari patta, kari pata
+amaranth, chaulai, lal saag, red spinach, tambdi bhaji, lal shaak, notey shaak
+bathua, beto shaak
 sorrel, gongura, ambadi
 dill, sowa, suva
-colocasia leaves, arbi patta
-spring onion, hara pyaz, scallion
+colocasia leaves, arbi patta, kochu shaak
+spring onion, hara pyaz, scallion, peyaj koli
 corn, bhutta, makka, maize, sweet corn, baby corn
-mushroom, khumb, dhingri
+mushroom, khumb, dhingri, byanger chhata
 broccoli
 lettuce, salad patta
 celery
@@ -1918,15 +1925,15 @@ leek
 kale
 parsley
 rocket, arugula
-basil, tulsi
+basil, tulsi, tulshi
 bok choy
 brussels sprouts
-fennel, saunf
+fennel, saunf, mouri
 bamboo shoot, bans, khorisa
-raw banana, kachcha kela, plantain
+raw banana, kachcha kela, plantain, kanchkola, kachkola
 banana flower, mocha
-raw mango, kairi, keri, kachcha aam
-raw papaya, kachcha papita
+raw mango, kairi, keri, kachcha aam, kancha aam
+raw papaya, kachcha papita, kancha pepe
 snake cucumber, kakdi, kakri
 melon
 olive, jaitoon
@@ -1934,8 +1941,8 @@ gondhoraj lemon, gondhoraj lebu
 bird cherry, kaphal, bayberry
 rhododendron, buransh
 sea buckthorn, leh berry
-turmeric, haldi
-peanut, moongphali, groundnut
+turmeric, haldi, holud
+peanut, moongphali, groundnut, chinabadam
 nectarine
 cape gooseberry, rasbhari
 black currant
@@ -1944,8 +1951,8 @@ soursop, lakshman phal
 longan
 loquat, lokat
 quince
-hog plum, amra, ambarella
-star gooseberry, harfarauri
+hog plum, amra, ambarella, aamra
+star gooseberry, harfarauri, orboroi
 bilimbi, bimbli
 mahua
 tendu
@@ -1954,19 +1961,19 @@ parsnip
 horseradish
 swiss chard, chard
 watercress
-water spinach, kalmi saag, kalmi
-malabar spinach, poi saag, pui shaak
+water spinach, kalmi saag, kalmi, kolmi shaak
+malabar spinach, poi saag, pui shaak, pui
 purslane, kulfa
 chana saag
-banana stem
+banana stem, thor
 snow peas
-cowpea, lobia, barbati, yardlong beans
-chickpea, chana
+cowpea, lobia, barbati, yardlong beans, borboti
+chickpea, chana, chhola
 soybean, soyabean
-bhut jolokia, ghost pepper
+bhut jolokia, ghost pepper, naga morich
 jalapeno
 gherkin
-fiddlehead fern, lingru, dhekia
+fiddlehead fern, lingru, dhekia, dheki shaak
 ker
 sangri
 lemongrass
@@ -1975,6 +1982,10 @@ elderberry
 mandarin
 chicory
 raisin, kishmish
+rose apple, jamrul, wax apple
+burmese grape, lotkon, latka
+elephant apple, chalta
+jute leaves, paat shaak, nalta shaak
 `;
 
 const COUNTRY = `
@@ -2387,13 +2398,13 @@ nagphani
 `;
 
 export const TOPICS = [
-  { id: 'mithai', name: 'Mithai', one: 'mithai', ask: 'any mithai', hi: 'मिठाई', te: 'మిఠాయి', words: MITHAI },
-  { id: 'city', name: 'Indian city', one: 'Indian city', ask: 'any Indian city or town', hi: 'शहर', te: 'నగరం', words: CITY },
-  { id: 'animal', name: 'Animal', one: 'animal', ask: 'any animal, in English or Hindi', hi: 'जानवर', te: 'జంతువు', words: ANIMAL },
-  { id: 'dish', name: 'Indian dish', one: 'dish', ask: 'any Indian dish that isn’t a sweet', hi: 'व्यंजन', te: 'వంటకం', words: DISH },
-  { id: 'country', name: 'Country', one: 'country', ask: 'any country', hi: 'देश', te: 'దేశం', words: COUNTRY },
-  { id: 'produce', name: 'Fruit or vegetable', one: 'fruit or vegetable', ask: 'any fruit or vegetable, in English or Hindi', hi: 'फल, सब्ज़ी', te: 'పండు, కూరగాయ', words: PRODUCE },
-  { id: 'instrument', name: 'Instrument', one: 'instrument', ask: 'any musical instrument', hi: 'वाद्य', te: 'వాద్యం', words: INSTRUMENT },
+  { id: 'mithai', name: 'Mithai', one: 'mithai', ask: 'any mithai', hi: 'मिठाई', bn: 'মিষ্টি', te: 'మిఠాయి', words: MITHAI },
+  { id: 'city', name: 'Indian city', one: 'Indian city', ask: 'any Indian city or town', hi: 'शहर', bn: 'শহর', te: 'నగరం', words: CITY },
+  { id: 'animal', name: 'Animal', one: 'animal', ask: 'any animal, in English, Hindi or Bengali', hi: 'जानवर', bn: 'প্রাণী', te: 'జంతువు', words: ANIMAL },
+  { id: 'dish', name: 'Indian dish', one: 'dish', ask: 'any Indian dish that isn’t a sweet', hi: 'व्यंजन', bn: 'খাবার', te: 'వంటకం', words: DISH },
+  { id: 'country', name: 'Country', one: 'country', ask: 'any country', hi: 'देश', bn: 'দেশ', te: 'దేశం', words: COUNTRY },
+  { id: 'produce', name: 'Fruit or vegetable', one: 'fruit or vegetable', ask: 'any fruit or vegetable, in English, Hindi or Bengali', hi: 'फल, सब्ज़ी', bn: 'ফল, সবজি', te: 'పండు, కూరగాయ', words: PRODUCE },
+  { id: 'instrument', name: 'Instrument', one: 'instrument', ask: 'any musical instrument', hi: 'वाद्य', bn: 'বাদ্যযন্ত্র', te: 'వాద్యం', words: INSTRUMENT },
 ];
 
 export const TOPIC_IDS = TOPICS.map((t) => t.id);

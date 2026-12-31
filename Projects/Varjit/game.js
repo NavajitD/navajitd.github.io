@@ -8,8 +8,8 @@
 import {
   FINISH, GIVE_UP, VERSION,
   dayNumber, isDate, makePack, play, result, spelled, start, topicFor, waysOut,
-} from '/Projects/Varjit/engine.js?v=f944f547';
-import { TOPICS, TOPIC_IDS } from '/Projects/Varjit/topics.js?v=e4369665';
+} from '/Projects/Varjit/engine.js?v=983b8087';
+import { TOPICS, TOPIC_IDS } from '/Projects/Varjit/topics.js?v=63292ccc';
 
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -220,6 +220,7 @@ function draw({ fresh = false } = {}) {
   const { pack } = round;
   $('topic').replaceChildren(...[
     pack.te && el('span', { lang: 'te', textContent: pack.te }),
+    pack.bn && el('span', { lang: 'bn', textContent: pack.bn }),
     pack.hi && el('span', { lang: 'hi', textContent: pack.hi }),
     el('span', { className: 'en', textContent: pack.name }),
   ].filter(Boolean));
@@ -382,7 +383,7 @@ function act(input) {
     if (r.type === 'dead') heldUntil = performance.now() + 500;
     say(r.type === 'dead'
       ? `I know no ${round.pack.one} that starts with ${r.tried}.`
-      : `You could have said ${either(r.ways.map((w) => w.spelled))}.`,
+      : `You could have said ${either(r.ways.map((w) => (otherName(w) ? `${w.spelled} (${w.name})` : w.spelled)))}.`,
     playing ? `That cost you a lamp. ${objection()}` : `That was your last lamp. ${past()}`);
     react('smug', playing ? 'sharp' : 'smug');
     tell('lamp', { lamps: game.lamps, reason: r.type === 'dead' ? 'no-such-word' : 'gave-up', tried: r.tried ?? r.from });

@@ -14,6 +14,7 @@ it. The test stays.
 | `Projects/MyExpenses`, `Projects/HealThee` | Apps with accounts |
 | `Projects/shared` | Code both of them use: `kit.js`, and `offline.js` for the service workers |
 | `Projects/ArchiHelp` | Floor planner; everything runs in the browser |
+| `Projects/Playground` | Betaal, Kumir Danga, Barsega and Na Sakhi, and the page that shows them with Varjit. Other sites embed them: keep the address of `embed.js`, its attributes and `playground:` events, and `replay` in each `engine.js` working. `node scripts/build-skies.mjs` makes Barsega's skies |
 | `Projects/Varjit` | Daily word game. Other sites embed it: keep the address of `embed.js`, its attributes and `varjit:` events, and `replay` in `engine.js` working |
 | `Projects/Sketches`, and the files in `Projects/` | Small pages of their own |
 | `server` | What runs in Firebase for the apps, with how to deploy it |
@@ -32,7 +33,7 @@ it. The test stays.
 
 | What | Used by | Where |
 | --- | --- | --- |
-| Firebase `recipes-7dc22` | Blog, admin, analytics | Rules: `firestore.rules` |
+| Firebase `recipes-7dc22` | Blog, admin, analytics, the Playground's counts | Rules: `firestore.rules` |
 | Firebase `expense-tracker-navajitd` | MyExpenses | Rules: `server/myexpenses` |
 | Firebase `healthee-7e468` | HealThee | Rules: `server/healthee` |
 | Function `healtheeLLM` in Firebase `numo-3984a` | AI in both apps | Source: `server/llm`. Groq, OpenRouter and Cerebras keys: that project's secrets |

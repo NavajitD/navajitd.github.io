@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;500;600;700&display=swap"></noscript>
+    <script defer src="/analytics.js"></script>
+
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='6' width='30' height='20' rx='2' fill='%23C4231C'/%3E%3Crect x='4' y='9' width='24' height='14' fill='none' stroke='%23F6C53C' stroke-width='1.500'/%3E%3Ccircle cx='11' cy='16' r='3' fill='%23F6C53C'/%3E%3Cpath d='M13 16H25' stroke='%23F7E7C4' stroke-width='2.500'/%3E%3C/svg%3E">
+
+    <title>Playground - small daily games from India | Navajit D</title>
+
+    <!-- SEO -->
+    <meta name="description" content="Small daily games rooted in Indian culture: answer a ghost before your head bursts, stand in a crocodile’s river, guess the rain, get past a forbidden letter, find out who she is really talking about. Free to play, and to put on your own site with one tag.">
+    <meta name="author" content="Navajit D">
+    <meta name="theme-color" content="#C4231C">
+    <link rel="canonical" href="https://navajitd.github.io/Projects/Playground/">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Navajit D">
+    <meta property="og:title" content="Playground - small daily games from India">
+    <meta property="og:description" content="A ghost with a question. A crocodile’s river. A sky and some washing. A forbidden letter. A man who isn’t one. One of each a day.">
+    <meta property="og:url" content="https://navajitd.github.io/Projects/Playground/">
+    <meta property="og:image" content="https://navajitd.github.io/Projects/Playground/og/playground.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Five Indian matchbox labels: a hanging ghost, a crocodile, a shirt on a washing line, a forbidden sign and a man with a moustache">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@solitary_nav">
+    <meta name="twitter:creator" content="@solitary_nav">
+    <meta name="twitter:title" content="Playground - small daily games from India">
+    <meta name="twitter:description" content="A ghost with a question. A crocodile’s river. A sky and some washing. A forbidden letter. A man who isn’t one. One of each a day.">
+    <meta name="twitter:image" content="https://navajitd.github.io/Projects/Playground/og/playground.png">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "@id": "https://navajitd.github.io/Projects/Playground/",
+        "name": "Playground",
+        "url": "https://navajitd.github.io/Projects/Playground/",
+        "image": "https://navajitd.github.io/Projects/Playground/og/playground.png",
+        "description": "Small daily games rooted in Indian culture, free to play and to embed on any site or app.",
+        "author": { "@type": "Person", "@id": "https://navajitd.github.io/#navajit", "name": "Navajit D", "url": "https://navajitd.github.io/" },
+        "hasPart": [
+            { "@type": ["VideoGame", "WebApplication"], "name": "Betaal", "alternateName": "बेताल", "url": "https://navajitd.github.io/Projects/Playground/betaal/", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "description": "A ghost tells King Vikram a tale that ends in a question. Players answer before the king’s head bursts, then see how everyone else answered and what the king said in the 11th-century Kathasaritsagara.", "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" } },
+            { "@type": ["VideoGame", "WebApplication"], "name": "Kumir Danga", "alternateName": "কুমির ডাঙা", "url": "https://navajitd.github.io/Projects/Playground/kumir-danga/", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "description": "A game of nerve from the Bengali playground game: hold to stand in the crocodile’s river, and let go before he bites.", "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" } },
+            { "@type": ["VideoGame", "WebApplication"], "name": "Barsega?", "alternateName": "बरसेगा", "url": "https://navajitd.github.io/Projects/Playground/barsega/", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "description": "Five real skies a day from anywhere on Earth: will it rain on the washing in the next three hours? Then the player’s own sky, live.", "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" } },
+            { "@id": "https://navajitd.github.io/Projects/Varjit/" },
+            { "@type": ["VideoGame", "WebApplication"], "name": "Na Sakhi", "alternateName": "ना सखि", "url": "https://navajitd.github.io/Projects/Playground/na-sakhi/", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "isAccessibleForFree": true, "description": "A daily riddle in the old keh-mukarni form. She describes someone who sounds like her lover and is a thing. Guess who, one line at a time." }
+        ]
+    }
+    </script>
+
+    <style>
+        @font-face { font-family: 'Eczar Deva'; font-weight: 400 800; font-display: swap; src: url('/Projects/Playground/fonts/eczar-deva.woff2') format('woff2'); }
+        @font-face { font-family: 'Atma Beng'; font-weight: 700; font-display: swap; src: url('/Projects/Playground/fonts/atma-bangla.woff2') format('woff2'); }
+        @font-face { font-family: 'Modak'; font-display: swap; src: url('/Projects/Playground/fonts/modak.woff2') format('woff2'); }
+        @font-face { font-family: 'Mukta'; font-weight: 700; font-display: swap; src: url('/Projects/Playground/fonts/mukta-bold.woff2') format('woff2'); }
+        @font-face { font-family: 'Laila'; font-weight: 700; font-display: swap; src: url('/Projects/Playground/fonts/laila-bold.woff2') format('woff2'); }
+        @font-face { font-family: 'Anek Deva'; font-weight: 700; font-display: swap; src: url('/Projects/Varjit/fonts/anek-devanagari.woff2') format('woff2'); }
+
+        :root {
+            --text-color: #0a1f00;
+            --bg-color: #fff;
+            --accent-color: #2563eb;
+            --muted-color: #6b7280;
+            --border-color: #e5e7eb;
+            --panel-color: rgba(0, 0, 0, 0.03);
+            --font-sans: "Inconsolata", monospace;
+        }
+
+        [data-theme="colorful"] {
+            --text-color: #0f2e00;
+            --bg-color: #fefffe;
+            --accent-color: #15803d;
+            --muted-color: #4d7c0f;
+            --border-color: #bbf7d0;
+            --panel-color: rgba(22, 163, 74, 0.04);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            font-size: 16px;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            line-height: 1.65;
+            max-width: 65rem;
+            margin: 0 auto;
+            padding: 3rem 1.5rem;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        a {
+            color: var(--accent-color);
+        }
+
+        button {
+            font: inherit;
+            cursor: pointer;
+        }
+
+        /* Header and footer, as on the other pages */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            font-weight: 600;
+        }
+
+        .logo a,
+        nav a {
+            color: var(--text-color);
+            text-decoration: none;
+        }
+
+        .logo a:hover,
+        nav a:hover {
+            color: var(--accent-color);
+        }
+
+        nav ul {
+            display: flex;
+            gap: 1.5rem;
+            list-style: none;
+        }
+
+        nav a.current {
+            color: var(--accent-color);
+            font-weight: 600;
+        }
+
+        .theme-toggle {
+            width: 2.5rem;
+            height: 2rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .theme-toggle:hover {
+            border-color: var(--accent-color);
+        }
+
+        .theme-toggle svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--text-color);
+            fill: none;
+            stroke-width: 1.5;
+        }
+
+        .theme-toggle:hover svg {
+            stroke: var(--accent-color);
+        }
+
+        .icon-colorful {
+            display: none;
+        }
+
+        [data-theme="colorful"] .icon-colorful {
+            display: block;
+        }
+
+        [data-theme="colorful"] .icon-original {
+            display: none;
+        }
+
+        footer {
+            margin-top: 4rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            color: var(--muted-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        footer a {
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        .footer-links {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: .5rem 1.5rem;
+        }
+
+        /* The games: matchboxes, and the one that is open */
+        .stage {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1.75rem 3rem;
+            margin-bottom: 4rem;
+        }
+
+        h1 {
+            font-size: 2.3rem;
+            line-height: 1.2;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .lead {
+            font-size: 1.25rem;
+            line-height: 1.45;
+            text-wrap: pretty;
+        }
+
+        .shelf {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.125rem;
+            margin-top: 1.5rem;
+        }
+
+        .boxes {
+            display: contents;
+        }
+
+        .box {
+            position: relative;
+            aspect-ratio: 240 / 134;
+            padding: 0;
+            border: 0;
+            background: none;
+            text-align: left;
+        }
+
+        .box svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .tray,
+        .sleeve {
+            position: absolute;
+            inset: 0 12% 0 0;
+            border-radius: 3px;
+        }
+
+        .tray {
+            inset: 3% 12.500% 3% 0.500%;
+            overflow: hidden;
+        }
+
+        .sleeve {
+            overflow: hidden;
+            box-shadow: 0 3px 0 #6B4A2B, 0 6px 10px rgba(40, 20, 5, 0.22);
+            transition: transform 0.35s cubic-bezier(0.3, 1.3, 0.5, 1);
+        }
+
+        .box[aria-selected="true"] .sleeve {
+            transform: translateX(13.600%);
+        }
+
+        @media (hover: hover) {
+            .box[aria-selected="false"]:hover .sleeve {
+                transform: translateX(5%);
+            }
+        }
+
+        .stamp {
+            position: absolute;
+            left: 5%;
+            top: 8%;
+            padding: 0 0.35rem;
+            border: 2px solid currentColor;
+            border-radius: 3px;
+            background: rgba(255, 250, 238, 0.86);
+            color: #2A2E7A;
+            font: 700 0.9375rem/1.5 var(--font-sans);
+            transform: rotate(-6deg);
+        }
+
+        .stamp:empty {
+            display: none;
+        }
+
+        .run {
+            align-self: center;
+            color: var(--muted-color);
+            text-wrap: balance;
+        }
+
+        .about h2 {
+            font-size: 1.5rem;
+            line-height: 1.3;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .about h2 span {
+            font-weight: 500;
+            color: var(--muted-color);
+        }
+
+        .about p {
+            margin-bottom: 0.875rem;
+            text-wrap: pretty;
+        }
+
+        .game {
+            min-height: 740px;
+        }
+
+        /* Text below */
+        .text {
+            max-width: 42rem;
+        }
+
+        .text h2 {
+            font-size: 1.5rem;
+            line-height: 1.3;
+            font-weight: 600;
+            margin: 3.5rem 0 1rem;
+        }
+
+        .text p {
+            margin-bottom: 1rem;
+            text-wrap: pretty;
+        }
+
+        pre {
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            line-height: 1.55;
+            background: var(--panel-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.75rem 0.875rem;
+            margin-bottom: 1rem;
+            overflow-x: auto;
+        }
+
+        .text code {
+            font-family: inherit;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .text pre code {
+            font-weight: 400;
+            overflow-wrap: normal;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+            font-size: 0.9375rem;
+            line-height: 1.5;
+        }
+
+        th,
+        td {
+            text-align: left;
+            vertical-align: top;
+            padding: 0.5rem 1rem 0.5rem 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            font-weight: 600;
+            color: var(--muted-color);
+        }
+
+        .button {
+            min-height: 2.75rem;
+            padding: 0 1rem;
+            border-radius: 5px;
+            border: 0;
+            background: var(--accent-color);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .button:hover {
+            opacity: 0.85;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: 3px;
+        }
+
+        @media (min-width: 60rem) {
+            .stage {
+                grid-template-columns: 27rem minmax(0, 1fr);
+                grid-template-areas: "game intro" "game about";
+                grid-template-rows: auto 1fr;
+            }
+
+            .intro {
+                grid-area: intro;
+            }
+
+            .game {
+                grid-area: game;
+            }
+
+            .about {
+                grid-area: about;
+            }
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 2rem 1rem;
+            }
+
+            header {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            nav ul {
+                gap: 1rem;
+            }
+
+            h1 {
+                font-size: 1.75rem;
+            }
+
+            .lead {
+                font-size: 1.125rem;
+            }
+
+            .shelf {
+                gap: 0.875rem 0.5rem;
+            }
+
+            .stamp {
+                font-size: 0.8125rem;
+                border-width: 1.500px;
+            }
+
+            .game {
+                margin: 0 -1rem;
+            }
+
+            footer {
+                flex-direction: column;
+                gap: 1rem;
+                text-align: center;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .sleeve {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+
+<body data-theme="colorful">
+    <script>if (localStorage.getItem('theme') === 'original') document.body.removeAttribute('data-theme'); // before the first paint</script>
+    <header>
+        <div class="header-left">
+            <div class="logo"><a href="/">Navajit D</a></div>
+            <button class="theme-toggle" id="themeToggle" aria-label="Toggle color theme">
+                <svg class="icon-colorful" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                    <circle cx="12" cy="12" r="2" />
+                    <path d="M12 1v6M12 17v6M4.22 4.22l4.24 4.24M15.54 15.54l4.24 4.24M1 12h6M17 12h6M4.22 19.78l4.24-4.24M15.54 8.46l4.24-4.24" />
+                </svg>
+                <svg class="icon-original" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="5" />
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                </svg>
+            </button>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="/projects.html" class="current">Projects</a></li>
+                <li><a href="/blog.html">Blog</a></li>
+                <li><a href="/#experience">Experience</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs>
+                <symbol id="matches" viewBox="0 0 211 126" preserveAspectRatio="none">
+                    <rect width="211" height="126" fill="#E8D3A6" />
+                    <g stroke="#F6E7C6" stroke-width="7"><path d="M16 14H200M12 29H200M17 44H200M13 59H200M16 74H200M12 89H200M17 104H200M14 118H200" /></g>
+                    <g fill="#B3201B"><ellipse cx="16" cy="14" rx="9" ry="5.500" /><ellipse cx="12" cy="29" rx="9" ry="5.500" /><ellipse cx="17" cy="44" rx="9" ry="5.500" /><ellipse cx="13" cy="59" rx="9" ry="5.500" /><ellipse cx="16" cy="74" rx="9" ry="5.500" /><ellipse cx="12" cy="89" rx="9" ry="5.500" /><ellipse cx="17" cy="104" rx="9" ry="5.500" /><ellipse cx="14" cy="118" rx="9" ry="5.500" /></g>
+                </symbol>
+            </defs>
+        </svg>
+
+        <section class="stage">
+            <div class="intro">
+                <h1>Playground</h1>
+                <p class="lead">Small daily games from the parts of India that never got an app. Play them here, or put them on your own site.</p>
+                <div class="shelf">
+                <div class="boxes" role="tablist" aria-label="Games" id="boxes">
+                    <button type="button" class="box" role="tab" id="box-betaal" data-box="betaal" aria-controls="play" aria-selected="true" aria-label="Betaal: average contents, one ghost">
+                        <span class="tray"><svg preserveAspectRatio="none" viewBox="0 0 211 126"><use href="#matches" /></svg></span>
+                        <span class="sleeve"><svg viewBox="0 0 211 134" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                            <rect width="211" height="134" fill="#E8922B" />
+                            <circle cx="62" cy="62" r="78" fill="#F6B655" />
+                            <circle cx="62" cy="62" r="50" fill="#FFD587" />
+                            <path d="M0 0H211V13Q150 20 104 12 60 4 0 16Z" fill="#1C0D07" />
+                            <g transform="translate(62 8)" stroke="#1C0D07" stroke-width="2.400" stroke-linejoin="round" stroke-linecap="round">
+                                <path d="M-9 0 -7 26H7L9 0Z" fill="#23403A" />
+                                <path d="M-15 86q-4 14-1 24M-6 90q-3 14 0 26M4 90q3 14 0 27M13 87q6 12 2 24" fill="none" stroke-width="3.400" />
+                                <g transform="translate(0 24) rotate(180) scale(1.060)">
+                                    <path d="M-17 -26 -37 -40 -30 -16 -16 -14ZM17 -26 37 -40 30 -16 16 -14Z" fill="#23403A" />
+                                    <path d="M-19 -18Q-24 -40 -13 -51 0 -61 13 -51 24 -40 19 -18 14 -5 0 0 -14 -5 -19 -18Z" fill="#23403A" />
+                                    <circle cx="-8.500" cy="-30" r="7.200" fill="#FFE9B0" stroke="none" /><circle cx="8.500" cy="-30" r="7.200" fill="#FFE9B0" stroke="none" />
+                                    <circle cx="-7" cy="-29" r="2.800" fill="#1C0D07" stroke="none" /><circle cx="10" cy="-29" r="2.800" fill="#1C0D07" stroke="none" />
+                                    <path d="M-14 -15Q0 -9 14 -15 9 -5 0 -5 -9 -5 -14 -15Z" fill="#FFE9B0" stroke-width="1.600" />
+                                    <path d="M-5 -12v6M0 -11v6M5 -12v6" stroke-width="1.500" />
+                                </g>
+                            </g>
+                            <g text-anchor="middle" fill="#1C0D07">
+                                <text x="150" y="66" style="font:800 43px 'Eczar Deva'">बेताल</text>
+                                <text x="150" y="88" style="font:700 19px Mukta,sans-serif;letter-spacing:0.140em">BETAAL</text>
+                                <text x="147" y="113" style="font:700 9.500px Mukta,sans-serif;letter-spacing:0.050em">AV. CONTENTS 1 GHOST</text>
+                            </g>
+                            <rect x="4" y="4" width="203" height="126" fill="none" stroke="#7A1A0E" stroke-width="2.500" />
+                        </svg><span class="stamp"></span></span>
+                    </button>
+                    <button type="button" class="box" role="tab" id="box-kumir-danga" data-box="kumir-danga" aria-controls="play" aria-selected="false" aria-label="Kumir Danga: average contents, one crocodile">
+                        <span class="tray"><svg preserveAspectRatio="none" viewBox="0 0 211 126"><use href="#matches" /></svg></span>
+                        <span class="sleeve"><svg viewBox="0 0 211 134" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                            <rect width="211" height="134" fill="#2F8576" />
+                            <path d="M-6 20q12-9 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0M-18 42q12-9 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0M-6 64q12-9 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0M-18 86q12-9 24 0t24 0 24 0 24 0 24 0 24 0 24 0 24 0 24 0" fill="none" stroke="#1F6357" stroke-width="2.200" />
+                            <rect y="98" width="211" height="36" fill="#A32A1C" />
+                            <path d="M0 98H211" stroke="#17120E" stroke-width="3" />
+                            <g transform="translate(58 62) scale(1.320)" stroke="#17120E" stroke-width="2.400" stroke-linejoin="round">
+                                <path d="M-31 -14Q-34 -36 -18 -36 -8 -36 -6 -26 0 -30 6 -26 8 -36 18 -36 34 -36 31 -14 30 4 22 22 18 36 0 37 -18 36 -22 22 -30 4 -31 -14Z" fill="#629A41" />
+                                <path d="M-24 14 -28 24 -20 20 -19 31 -12 26M24 14 28 24 20 20 19 31 12 26" fill="#FBF3E2" stroke-width="1.700" />
+                                <path d="M-29 -25Q-18 -37 -7 -25 -18 -13 -29 -25ZM7 -25Q18 -37 29 -25 18 -13 7 -25Z" fill="#F9D44B" />
+                                <path d="M-18 -29v8M18 -29v8" stroke-width="4.500" stroke-linecap="round" />
+                                <path d="M-12 -14Q0 -8 12 -14M-10 -4Q0 2 10 -4" fill="none" stroke="#345F2A" stroke-width="1.800" />
+                                <circle cx="-6" cy="26" r="2.200" fill="#17120E" stroke="none" /><circle cx="6" cy="26" r="2.200" fill="#17120E" stroke="none" />
+                            </g>
+                            <g text-anchor="middle" fill="#FBF3E2">
+                                <text x="151" y="45" style="font:700 33px 'Atma Beng'" stroke="#17120E" stroke-width="6" paint-order="stroke" stroke-linejoin="round">কুমির</text>
+                                <text x="151" y="80" style="font:700 33px 'Atma Beng'" stroke="#17120E" stroke-width="6" paint-order="stroke" stroke-linejoin="round">ডাঙা</text>
+                                <text x="151" y="115" style="font:700 14px Mukta,sans-serif;letter-spacing:0.060em">KUMIR DANGA</text>
+                                <text x="105" y="127.500" style="font:700 9.500px Mukta,sans-serif;letter-spacing:0.060em" fill="#F3C9A6">AV. CONTENTS 1 CROCODILE</text>
+                            </g>
+                            <rect x="4" y="4" width="203" height="126" fill="none" stroke="#F9D44B" stroke-width="2" />
+                        </svg><span class="stamp"></span></span>
+                    </button>
+                    <button type="button" class="box" role="tab" id="box-barsega" data-box="barsega" aria-controls="play" aria-selected="false" aria-label="Barsega: average contents, five skies">
+                        <span class="tray"><svg preserveAspectRatio="none" viewBox="0 0 211 126"><use href="#matches" /></svg></span>
+                        <span class="sleeve"><svg viewBox="0 0 211 134" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                            <rect width="211" height="134" fill="#4B97D6" />
+                            <circle cx="184" cy="33" r="12" fill="#FFE27A" />
+                            <g transform="translate(-2 2)"><path d="M96 40q4-14 18-12 6-13 21-8 14-8 22 4 14-1 15 12 8 8-2 14H100q-13-2-4-10Z" fill="#fff" />
+                            <path d="M96 50h72q9-3 8-9-10 5-19 0-10 6-20 0-12 5-20-1-10 5-21 1-4 7 0 9Z" fill="#C4D6E6" /></g>
+                            <path d="M0 94H211V134H0Z" fill="#EFE6D2" />
+                            <path d="M0 94H211" stroke="#1D2B3E" stroke-width="2.200" />
+                            <path d="M0 21Q104 40 211 14" fill="none" stroke="#1D2B3E" stroke-width="2.200" />
+                            <g transform="translate(43 29) rotate(-5) scale(0.560)">
+                                <path d="M-32 -3 -13 -7Q0 6 13 -7L32 -3 59 46 42 57 33 40 35 100Q0 107 -35 100L-33 40 -42 57 -59 46Z" fill="#F4F8FB" stroke="#1D2B3E" stroke-width="2.800" stroke-linejoin="round" />
+                                <path d="M0 4 -5 9 -3 14 -7 50 0 60 7 50 3 14 5 9Z" fill="#A81D26" />
+                                <path d="M13 38H27V53L20 57 13 53Z" fill="none" stroke="#6F879B" stroke-width="2.400" />
+                                <path d="M-18 -12v14M18 -12v14" stroke="#B78446" stroke-width="6" />
+                            </g>
+                            <g text-anchor="middle" fill="#1D2B3E">
+                                <text x="141" y="83" style="font:400 37px Modak" fill="#fff" stroke="#1D2B3E" stroke-width="3" paint-order="stroke" stroke-linejoin="round">बरसेगा?</text>
+                                <text x="105" y="111" style="font:700 15px Mukta,sans-serif;letter-spacing:0.140em">BARSEGA</text>
+                                <text x="105" y="124" style="font:700 9.500px Mukta,sans-serif;letter-spacing:0.060em">AV. CONTENTS 5 SKIES</text>
+                            </g>
+                            <rect x="4" y="4" width="203" height="126" fill="none" stroke="#1D2B3E" stroke-width="2" />
+                        </svg><span class="stamp"></span></span>
+                    </button>
+                    <button type="button" class="box" role="tab" id="box-varjit" data-box="varjit" aria-controls="play" aria-selected="false" aria-label="Varjit: average contents, four words">
+                        <span class="tray"><svg preserveAspectRatio="none" viewBox="0 0 211 126"><use href="#matches" /></svg></span>
+                        <span class="sleeve"><svg viewBox="0 0 211 134" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                            <rect width="211" height="134" fill="#F1E4C6" />
+                            <rect y="96" width="211" height="38" fill="#0E5A55" />
+                            <path d="M0 96H211" stroke="#8E2A1D" stroke-width="5" />
+                            <circle cx="58" cy="60" r="43" fill="#fff" stroke="#C4161C" stroke-width="11" />
+                            <path d="M29 31 87 89" stroke="#C4161C" stroke-width="10" />
+                            <text x="58" y="79" text-anchor="middle" style="font:700 54px Mukta,sans-serif" fill="#161412" stroke="#fff" stroke-width="9" paint-order="stroke" stroke-linejoin="round">M</text>
+                            <g text-anchor="middle">
+                                <rect x="106" y="17" width="94" height="62" fill="#F5C400" stroke="#161412" stroke-width="3" />
+                                <text x="153" y="49" style="font:700 32px 'Anek Deva'" fill="#161412">वर्जित</text>
+                                <text x="153" y="69" style="font:700 14px Mukta,sans-serif;letter-spacing:0.140em" fill="#161412">VARJIT</text>
+                                <text x="105" y="119" style="font:700 10.500px Mukta,sans-serif;letter-spacing:0.060em" fill="#F1E4C6">AV. CONTENTS 4 WORDS, LESS 1 LETTER</text>
+                            </g>
+                            <rect x="4" y="4" width="203" height="126" fill="none" stroke="#161412" stroke-width="2" />
+                        </svg><span class="stamp"></span></span>
+                    </button>
+                    <button type="button" class="box" role="tab" id="box-na-sakhi" data-box="na-sakhi" aria-controls="play" aria-selected="false" aria-label="Na Sakhi: average contents, no lovers">
+                        <span class="tray"><svg preserveAspectRatio="none" viewBox="0 0 211 126"><use href="#matches" /></svg></span>
+                        <span class="sleeve"><svg viewBox="0 0 211 134" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                            <rect width="211" height="134" fill="#B5125B" />
+                            <g stroke="#1B1E44" stroke-width="1.800" stroke-linejoin="round"><path transform="translate(52 57) rotate(0) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(30) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/><path transform="translate(52 57) rotate(60) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(90) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/><path transform="translate(52 57) rotate(120) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(150) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/><path transform="translate(52 57) rotate(180) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(210) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/><path transform="translate(52 57) rotate(240) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(270) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/><path transform="translate(52 57) rotate(300) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F2A91B"/><path transform="translate(52 57) rotate(330) scale(0.900)" d="M-9-43Q-12-52 0-59 12-52 9-43Z" fill="#F58FB6"/></g>
+                            <circle cx="52" cy="57" r="37" fill="#FBF3E4" stroke="#1B1E44" stroke-width="2" stroke-dasharray="4 3.200" />
+                            <g transform="translate(52 61.500) scale(0.900)" stroke="#1B1E44" stroke-width="2" stroke-linejoin="round">
+                                <path d="M-23-16H23V2Q22 24 0 26-22 24-23 2Z" fill="#E0A36B" />
+                                <path d="M-29-13Q-37-31-20-39 2-51 23-38 36-29 29-13 0-24-29-13Z" fill="#F2A91B" /><path d="M-27-17Q-12-35 19-37M-17-18Q2-32 27-31" fill="none" stroke-width="1.500" /><path d="M27-17Q39-10 37 12 31 9 27-4Z" fill="#F2A91B" />
+                                <path d="M-19-4Q-11-12-3-4-11 1-19-4ZM19-4Q11-12 3-4 11 1 19-4Z" fill="#fff" stroke-width="1.500" /><circle cx="-10" cy="-4" r="2.700" fill="#1B1E44" stroke="none" /><circle cx="11" cy="-4" r="2.700" fill="#1B1E44" stroke="none" />
+                                <path transform="translate(0 11) scale(0.900)" d="M0-2C-5-10-15-10-19-2-22 3-27 3-30-5-32 8-21 13-12 11-6 10-2 7 0 2 2 7 6 10 12 11 21 13 32 8 30-5 27 3 22 3 19-2 15-10 5-10 0-2Z" fill="#1B1E44" stroke="#FBF3E4" stroke-width="3" paint-order="stroke" />
+                            </g>
+                            <g text-anchor="middle" fill="#fff">
+                                <text x="155" y="59" style="font:700 33px Laila,serif" fill="#FFD873">ना सखि</text>
+                                <text x="155" y="83" style="font:700 16px Mukta,sans-serif;letter-spacing:0.100em">NA SAKHI</text>
+                                <text x="105" y="124" style="font:700 9.500px Mukta,sans-serif;letter-spacing:0.060em">AV. CONTENTS 0 LOVERS</text>
+                            </g>
+                            <rect x="4" y="4" width="203" height="126" fill="none" stroke="#FFD873" stroke-width="2" stroke-dasharray="6 4" />
+                        </svg><span class="stamp"></span></span>
+                    </button>
+                </div>
+                <p class="run" id="run"></p>
+                </div>
+            </div>
+
+            <playground-game class="game" id="play" role="tabpanel" game="betaal"></playground-game>
+
+            <div class="about" id="about">
+                <div data-about="betaal">
+                    <h2>Betaal <span>a ghost’s question</span></h2>
+                    <p>He tells you a tale and asks who was right. Answer, or your head bursts. Then you see how everyone else answered, and what the king said.</p>
+                    <p>King Vikram has to carry a ghost across a burning ground without a word. Every night the ghost ends a story with a question, the king can’t help answering, and the ghost flies back to his tree. The <a href="https://en.wikipedia.org/wiki/Vetala_Panchavimshati" target="_blank" rel="noopener">Vetala tales</a> were written down in Kashmir in the 11th century. Ten of them are here with the king’s own answers, some of which have not aged well.</p>
+                </div>
+                <div data-about="kumir-danga" hidden>
+                    <h2>Kumir Danga <span>a game of nerve</span></h2>
+                    <p>Hold to stand in the crocodile’s river and muddy it. If you can see him, he can’t bite. When he goes under, how long do you stay?</p>
+                    <p>Children in Bengal <a href="https://arghyarkalom.blogspot.com/2018/05/blog-post_17.html" target="_blank" rel="noopener">play it in courtyards</a>. One is the crocodile, the low ground is his river and the verandahs are land. The others jump in and chant: <span lang="bn">কুমির তোর জলে নেমেছি!</span> Crocodile, we’re in your river. We have muddied your water. Catch my foot if you can, or drink it. Whoever he touches is the next crocodile.</p>
+                </div>
+                <div data-about="barsega" hidden>
+                    <h2>Barsega? <span>will it rain?</span></h2>
+                    <p>The washing is out, under a real sky from somewhere on Earth. Will it rain in the next three hours? Five skies a day, then the one over your own roof.</p>
+                    <p>In the 1880s traders in Calcutta’s Burrabazar <a href="https://paperspast.natlib.govt.nz/newspapers/ESD18891024.2.25" target="_blank" rel="noopener">bet on rain</a>. A ditch on a roof held a few litres, and if a shower ran over and out of the spout, those who had said rain won. Bengal banned it in 1897, though the gamblers argued that <a href="https://www.thebizdom.in/rain-bets-of-cotton-street" target="_blank" rel="noopener">nobody can bribe a cloud</a>. Here all you can lose is a shirt.</p>
+                </div>
+                <div data-about="varjit" hidden>
+                    <h2>Varjit <span>a forbidden letter</span></h2>
+                    <p>Spell any word on the day’s topic. Before each letter she guesses the word you want and forbids its next letter.</p>
+                    <p>It comes from avadhanam, where a poet composes out loud while eight people interrupt, one of them by forbidding letters. <a href="/Projects/Varjit/">Varjit has its own page</a>, with a way to play it with your own words.</p>
+                </div>
+                <div data-about="na-sakhi" hidden>
+                    <h2>Na Sakhi <span>no, friend</span></h2>
+                    <p>She tells you about someone, one line at a time. He sounds like her lover, and he is a thing. Who is he? Say anything: the wrong guesses are half of it.</p>
+                    <p>The form is keh-mukarni, “say it and deny it”, and women sang these to each other. The oldest are <a href="https://www.thehindu.com/news/cities/Delhi/a-genre-of-reverence/article4160136.ece" target="_blank" rel="noopener">credited to Amir Khusrau</a>, who died in 1325. In 1884 Bharatendu Harishchandra <a href="https://bharatdarshan.co.nz/hindi-sahitya/nae-mukri-bhartendu" target="_blank" rel="noopener">wrote new ones</a> about trains, newspapers and jobless graduates. Of the thirty here, twelve are credited to Khusrau, six are Bharatendu’s and twelve are new. The pictures are in <a href="https://www.thehindu.com/society/history-and-culture/sujni-equally-elegant-twin-of-kantha/article28085065.ece" target="_blank" rel="noopener">sujni</a>, the running stitch that turns old saris into quilts in Bihar.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="text">
+            <h2 id="embed">Put one on your site</h2>
+            <p>Paste this where the game should go. It sizes itself. Open another matchbox above and the tag changes with it.</p>
+            <pre><code id="tag"></code></pre>
+            <p><button class="button" type="button" id="copy">Copy the tag</button></p>
+            <p><code>share-url</code> puts your link in the text players share. <code>date="2027-01-26"</code> plays that day’s game. <code>tale="lion"</code> keeps Betaal on one tale, and <code>riddle="9"</code> keeps Na Sakhi on one riddle. In a mobile app, open the game’s own page in a web view with <code>?embed</code> after its address; the same messages arrive as JSON text.</p>
+
+            <h2 id="keep-score">Keep score</h2>
+            <p>The games have no accounts, streaks or leaderboards. They tell your page what happens, and the rest is yours to build. The stamps on the matchboxes above are this script and nothing more:</p>
+            <pre><code id="scoreboard-source"></code></pre>
+            <table>
+                <thead>
+                    <tr><th scope="col">Event</th><th scope="col">What is in <code>event.detail</code></th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>playground:ready</code></td><td>The game, date and day number, and the result if this browser has already played</td></tr>
+                    <tr><td><code>playground:end</code></td><td>Score, what it is out of, what the player did, and the text they share</td></tr>
+                    <tr><td>In between</td><td>Betaal: <code>start</code>, <code>burst</code>. Kumir Danga: <code>dip</code>. Barsega: <code>sky</code>, <code>call</code>, <code>settled</code>. Varjit: <code>letter</code>, <code>word</code>, <code>lamp</code>. Na Sakhi: <code>start</code>, <code>guess</code>. Each after <code>playground:</code></td></tr>
+                </tbody>
+            </table>
+
+            <h2 id="server">Check scores on your server</h2>
+            <p>A browser can send any number it likes. The rules of Kumir Danga, Barsega, Varjit and Na Sakhi are plain files with no chance in them, so your server can play the same moves again before a score reaches a leaderboard. Take the <a href="https://github.com/NavajitD/navajitd.github.io/tree/main/Projects/Playground" target="_blank" rel="noopener">folder</a> as it is; there is nothing to install.</p>
+            <pre><code>import { replay } from './Playground/kumir-danga/engine.js';
+
+const { date, outs } = request.body; // from playground:end
+const { over, score } = replay(date, outs);</code></pre>
+            <p>Barsega is the same with <code>calls</code> in place of <code>outs</code>, and Na Sakhi with <code>guesses</code>. Those are whatever the player typed, so escape them before you show them to anyone. Betaal has no right answers to check.</p>
+
+            <h2 id="counted">What is counted</h2>
+            <p>The games set no cookies and have no trackers. (The page you are reading records visits, like the rest of this site.) A saved game stays in the player’s own browser. To show how everyone else did, a finished game adds one to a count in this site’s database and stores nothing about the player. In Na Sakhi the likeliest wrong guesses have counts of their own. The words a player types go to the page the game is on, and nowhere else. <code>crowd="off"</code> stops that. Barsega asks Open-Meteo.com for a sky only when someone looks for a place.</p>
+        </section>
+    </main>
+
+    <footer>
+        <div class="footer-links">
+            <a href="https://github.com/navajitd">GitHub</a>
+            <a href="https://linkedin.com/in/navjit-debnath-34b1b5191">LinkedIn</a>
+            <a href="https://instagram.com/nav.jit">Instagram</a>
+            <a href="https://twitter.com/solitary_nav">Twitter</a>
+            <a href="mailto:navjitdebnath5@gmail.com">Email</a>
+        </div>
+        <div>© 2027 Navajit D</div>
+    </footer>
+
+    <!-- The scoreboard. The page prints this script under "Keep score", so what you read there is what runs. -->
+    <script id="scoreboard">
+const days = JSON.parse(localStorage.getItem('playground-days') || '{}');
+
+document.addEventListener('playground:ready', ({ detail }) => keep(detail.result));
+document.addEventListener('playground:end', ({ detail }) => keep(detail));
+
+function keep(result) { // null when today's game is still to come
+  if (result?.mode === 'daily') { // extra games don't count
+    days[result.date] = { ...days[result.date], [result.game]: result.label || `${result.score} points` };
+    localStorage.setItem('playground-days', JSON.stringify(days));
+  }
+  show();
+}
+
+function show() {
+  const day = new Date();
+  const date = () => day.toLocaleDateString('en-CA'); // 2027-01-26
+  const today = days[date()] || {};
+  for (const box of document.querySelectorAll('.box')) {
+    box.querySelector('.stamp').textContent = today[box.dataset.box] || '';
+  }
+  let run = 0;
+  if (!days[date()]) day.setDate(day.getDate() - 1); // today can still be saved
+  for (; days[date()]; day.setDate(day.getDate() - 1)) run += 1;
+  document.querySelector('#run').textContent = [
+    `${Object.keys(today).length} of 5 played today`, run > 1 && `${run} days in a row`,
+  ].filter(Boolean).join(', ');
+}
+
+show();
+    </script>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        $('scoreboard-source').textContent = $('scoreboard').textContent.trim();
+        const boxes = [...document.querySelectorAll('.box')];
+
+        function openBox(name, move) {
+            const box = boxes.find((b) => b.dataset.box === name) || boxes[0];
+            const game = box.dataset.box;
+            for (const b of boxes) {
+                b.setAttribute('aria-selected', String(b === box));
+                b.tabIndex = b === box ? 0 : -1;
+            }
+            for (const text of document.querySelectorAll('[data-about]')) text.hidden = text.dataset.about !== game;
+            if ($('play').getAttribute('game') !== game) $('play').setAttribute('game', game);
+            $('play').setAttribute('aria-labelledby', box.id);
+            $('tag').textContent = '<script src="https://navajitd.github.io/Projects/Playground/embed.js" async><\/script>\n<playground-game game="' + game + '"></playground-game>';
+            if (move) {
+                history.replaceState(null, '', '#' + game);
+                // On a phone the game is below the matchboxes: bring it up.
+                const top = $('play').getBoundingClientRect().top;
+                if (top > innerHeight * 0.6) scrollBy({ top: top - 12, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            }
+        }
+
+        $('boxes').addEventListener('click', (e) => {
+            const box = e.target.closest('.box');
+            if (box) openBox(box.dataset.box, true);
+        });
+        $('boxes').addEventListener('keydown', (e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const next = boxes[(boxes.indexOf(document.activeElement) + step + boxes.length) % boxes.length];
+            next.focus();
+            openBox(next.dataset.box, true);
+        });
+        const fromAddress = () => boxes.find((b) => '#' + b.dataset.box === location.hash);
+        addEventListener('hashchange', () => { if (fromAddress()) openBox(fromAddress().dataset.box); });
+        openBox(fromAddress()?.dataset.box || 'betaal');
+
+        $('copy').addEventListener('click', async () => {
+            await navigator.clipboard.writeText($('tag').textContent);
+            $('copy').textContent = 'Copied';
+            setTimeout(() => { $('copy').textContent = 'Copy the tag'; }, 2000);
+        });
+
+        $('themeToggle').addEventListener('click', () => {
+            const colorful = document.body.getAttribute('data-theme') === 'colorful';
+            if (colorful) document.body.removeAttribute('data-theme');
+            else document.body.setAttribute('data-theme', 'colorful');
+            localStorage.setItem('theme', colorful ? 'original' : 'colorful');
+        });
+    </script>
+    <script src="/Projects/Playground/embed.js" async></script>
+</body>
+
+</html>

@@ -254,10 +254,14 @@ export function findWaysOut(game, limit = 3) {
     const r = play(g, FINISH);
     return r.type === 'word' && g.words.length > target;
   };
-  for (const entry of open(game)) {
-    const form = entry.forms.find((f) => f.key.startsWith(game.prefix) && reach(game, entry, f));
-    if (form) found.push({ name: entry.name, spelled: form.text, note: entry.note });
-    if (found.length >= limit) break;
+  // Best-known names first; a word's other names only when those run out.
+  for (const names of [(forms) => forms.slice(0, 1), (forms) => forms.slice(1)]) {
+    for (const entry of open(game)) {
+      if (found.length >= limit) return found;
+      if (found.some((way) => way.name === entry.name)) continue;
+      const form = names(entry.forms).find((f) => f.key.startsWith(game.prefix) && reach(game, entry, f));
+      if (form) found.push({ name: entry.name, spelled: form.text, note: entry.note });
+    }
   }
   return found;
 }
