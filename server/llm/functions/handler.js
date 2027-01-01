@@ -21,7 +21,7 @@ const MAX_TEXT = 60_000;               // characters, prompt and instructions to
 const MAX_IMAGE = 6_000_000;           // characters of base64; the apps send under 1.5 million
 const MAX_TOKENS = 4096;
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 

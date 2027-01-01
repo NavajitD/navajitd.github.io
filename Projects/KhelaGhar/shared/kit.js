@@ -1,11 +1,18 @@
-/* What every game in the Playground does the same way: today's game, saving it
+/* What every game in Khela Ghar does the same way: today's game, saving it
  * in this browser, telling the page or app around it what happens, and sharing. */
 
-import { dayNumber, isDate } from '/Projects/Playground/shared/day.js?v=8a3af3d9';
+import { dayNumber, isDate } from '/Projects/KhelaGhar/shared/day.js?v=2c7d99e5';
 
-const HOME = 'https://navajitd.github.io/Projects/Playground/';
+const HOME = 'https://navajitd.github.io/Projects/KhelaGhar/';
 
 export const query = new URLSearchParams(location.search);
+
+// Khela Ghar was first called Playground. Its old addresses lead here with
+// ?as=playground, because the app that opened one still listens for that name.
+const isOld = query.get('as') === 'playground';
+const SOURCE = isOld ? 'playground' : 'khela-ghar';
+const HANDLERS = isOld ? ['Playground', 'playground'] : ['KhelaGhar'];
+
 export const $ = (id) => document.getElementById(id);
 
 export function el(name, props = {}, ...children) {
@@ -30,17 +37,17 @@ export function open(game) {
   const fixed = isDate(query.get('date')) ? query.get('date') : null;
   const date = fixed || today();
   const day = dayNumber(date);
-  const slot = `playground:${game}`;
+  const slot = `playground:${game}`; // the first name again: games are saved under it
   document.body.classList.toggle('is-embedded', query.has('embed'));
 
   const about = { game, date, day };
   const tell = (type, data = {}) => {
-    const message = { source: 'playground', v: 1, type, data: { ...about, ...data } };
+    const message = { source: SOURCE, v: 1, type, data: { ...about, ...data } };
     if (window.parent !== window) window.parent.postMessage(message, '*');
     const text = JSON.stringify(message);
-    window.ReactNativeWebView?.postMessage?.(text);               // React Native
-    window.webkit?.messageHandlers?.playground?.postMessage(text); // iOS
-    window.Playground?.postMessage?.(text);                       // Flutter and Android
+    window.ReactNativeWebView?.postMessage?.(text);
+    // Android and Flutter have their handler on window, iOS in messageHandlers. Flutter on iOS has both: tell one.
+    HANDLERS.flatMap((name) => [window[name], window.webkit?.messageHandlers?.[name]]).find((one) => one?.postMessage)?.postMessage(text);
   };
 
   if (query.has('embed')) {
@@ -71,6 +78,10 @@ export async function share(button, text) {
   if (matchMedia('(pointer: coarse)').matches && navigator.share) {
     try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
+  await copy(button, text);
+}
+
+export async function copy(button, text) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -82,6 +93,7 @@ export async function share(button, text) {
     box.remove();
   }
   const label = button.textContent;
+  if (label === 'Copied') return; // a second click within the two seconds
   button.textContent = 'Copied';
   setTimeout(() => { button.textContent = label; }, 2000);
 }

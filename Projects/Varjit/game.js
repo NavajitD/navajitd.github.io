@@ -115,8 +115,8 @@ function tell(type, data = {}) {
   if (window.parent !== window) window.parent.postMessage(message, '*');
   const text = JSON.stringify(message);
   window.ReactNativeWebView?.postMessage?.(text);           // React Native
-  window.webkit?.messageHandlers?.varjit?.postMessage(text); // iOS
-  window.Varjit?.postMessage?.(text);                       // Flutter and Android
+  const ios = window.webkit?.messageHandlers;               // Flutter on iOS has both: tell one
+  (window.Varjit?.postMessage ? window.Varjit : ios?.Varjit || ios?.varjit)?.postMessage(text);
 }
 
 /* ── Words ──────────────────────────────────────────────────────────────── */

@@ -5,9 +5,9 @@
  * comes back with what the king said nine hundred years ago.
  */
 
-import { $, animate, el, open, query, share } from '/Projects/Playground/shared/kit.js?v=0087eae0';
-import { results, vote } from '/Projects/Playground/shared/crowd.js?v=8c2da3c5';
-import { TALES } from '/Projects/Playground/betaal/tales.js?v=235ce728';
+import { $, animate, el, open, query, share } from '/Projects/KhelaGhar/shared/kit.js?v=0a0d3bb1';
+import { results, vote } from '/Projects/KhelaGhar/shared/crowd.js?v=440bcaa0';
+import { TALES } from '/Projects/KhelaGhar/betaal/tales.js?v=235ce728';
 
 const PATIENCE = 26000; // ms before a silent head bursts
 const BURST = 9;        // the vote of a burst head, or of a silence

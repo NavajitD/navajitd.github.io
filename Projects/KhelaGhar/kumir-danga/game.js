@@ -5,10 +5,10 @@
  * times go to the host page and its server can play them again.
  */
 
-import { $, el, open, share } from '/Projects/Playground/shared/kit.js?v=0087eae0';
-import { vote, results } from '/Projects/Playground/shared/crowd.js?v=8c2da3c5';
-import { DIPS, FRIENDS, GRACE, ME, judge, mudAt, replay, river, where } from '/Projects/Playground/kumir-danga/engine.js?v=4a086e0e';
-import { FULL, W, paint } from '/Projects/Playground/kumir-danga/pond.js?v=dc12adbc';
+import { $, el, open, share } from '/Projects/KhelaGhar/shared/kit.js?v=0a0d3bb1';
+import { vote, results } from '/Projects/KhelaGhar/shared/crowd.js?v=440bcaa0';
+import { DIPS, FRIENDS, GRACE, ME, judge, mudAt, replay, river, where } from '/Projects/KhelaGhar/kumir-danga/engine.js?v=7dd0321b';
+import { FULL, W, paint } from '/Projects/KhelaGhar/kumir-danga/pond.js?v=dc12adbc';
 
 const SLIP = 350; // ms: a tap this short was not meant as a dip
 

@@ -1,4 +1,4 @@
-// The Playground's counts: its own code (shared/crowd.js) against the site's
+// Khela Ghar's counts: its own code (shared/crowd.js) against the site's
 // rules (firestore.rules) in the emulator.
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, increment, setDoc, updateDoc } from 'firebase/firestore';
 
-const PROJECT = 'playground-tests'; // its own, because the test files run side by side
+const PROJECT = 'khela-ghar-tests'; // its own, because the test files run side by side
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
 let env, visitor, crowd;
 
@@ -19,7 +19,7 @@ before(async () => {
   const here = (text) => text.replace('https://firestore.googleapis.com', 'http://127.0.0.1:8085').replaceAll('recipes-7dc22', PROJECT);
   globalThis.fetch = (url, options) => (String(url).startsWith('https://firestore.googleapis.com')
     ? real(here(url), { ...options, body: options.body && here(options.body) }) : real(url, options));
-  crowd = await import('../../Projects/Playground/shared/crowd.js');
+  crowd = await import('../../Projects/KhelaGhar/shared/crowd.js');
 });
 beforeEach(() => env.clearFirestore());
 after(() => env.cleanup());
@@ -65,7 +65,7 @@ test('only the games’ own questions exist', async () => {
 
 test('a player who said no is not counted', async () => {
   globalThis.location = { hostname: 'navajitd.github.io', search: '?embed=1&crowd=off' };
-  const off = await import('../../Projects/Playground/shared/crowd.js?off');
+  const off = await import('../../Projects/KhelaGhar/shared/crowd.js?off');
   assert.equal(await off.vote('betaal-lion', 1), null);
   assert.equal(await crowd.results('betaal-lion'), null);
 });

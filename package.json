@@ -9,7 +9,7 @@
     "test:rules": "firebase emulators:exec --config tests/emulator/firebase.json --project demo-tests --only firestore \"node --test 'tests/rules/*.test.js'\"",
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:rules && npm run test:e2e",
-    "stamp": "node scripts/stamp-scripts.mjs",
+    "stamp": "node scripts/pack-skill.mjs && node scripts/stamp-scripts.mjs",
     "serve": "node tests/server.mjs 8765",
     "migrate:firestore": "node scripts/migrate-firestore.mjs"
   },

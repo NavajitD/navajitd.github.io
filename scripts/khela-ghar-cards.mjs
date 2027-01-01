@@ -1,14 +1,14 @@
-// Renders the Playground's share pictures (1200x630) from the games themselves.
+// Renders Khela Ghar's share pictures (1200x630) from the games themselves.
 //
-//   node scripts/playground-cards.mjs
+//   node scripts/khela-ghar-cards.mjs
 
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
 const PORT = 8799;
-const HOME = `http://127.0.0.1:${PORT}/Projects/Playground/`;
-const OUT = new URL('../Projects/Playground/og/', import.meta.url).pathname;
+const HOME = `http://127.0.0.1:${PORT}/Projects/KhelaGhar/`;
+const OUT = new URL('../Projects/KhelaGhar/og/', import.meta.url).pathname;
 
 const server = spawn('node', [new URL('../tests/server.mjs', import.meta.url).pathname, String(PORT)], { stdio: 'ignore' });
 for (let i = 0; i < 50; i++) {
@@ -24,7 +24,7 @@ async function card(name, path, { css, words, arrange, picture: [part, least] })
   await page.route((url) => url.hostname !== '127.0.0.1', (route) => route.abort());
   await page.goto(HOME + path);
   await page.addStyleTag({ content: `
-    html, body { width: 1200px !important; height: 630px !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+    html, body { width: 1200px !important; height: 630px !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; transition: none !important; }
     .words { position: absolute; }
     ${css}` });
   await page.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), words);
@@ -65,7 +65,7 @@ await card('kumir-danga', 'kumir-danga/?date=2027-01-01', {
   words: '<canvas id="big" width="720" height="868"></canvas><div class="words"><h1>কুমির ডাঙা</h1><h2>If you can see him, he can’t bite.</h2><p>Kumir Danga. How long do you dare to stand in his river?</p></div>',
   arrange: async () => {
     const load = async (path) => import(path);
-    const pond = await load('/Projects/Playground/kumir-danga/pond.js');
+    const pond = await load('/Projects/KhelaGhar/kumir-danga/pond.js');
     await document.fonts.ready;
     pond.paint(document.getElementById('big').getContext('2d'), 720 / 390, {
       time: 1400, dip: { target: 9 }, t: 900, where: () => ({ kind: 'seen', x: 1.62, y: 0.13, u: 0.5, age: 900 }),
@@ -105,18 +105,18 @@ await card('na-sakhi', 'na-sakhi/?date=2027-01-01', {
   arrange: () => { for (const part of [2, 3, 4]) document.getElementById(`him-${part}`).style.display = ''; },
 });
 
-await card('playground', '', {
+await card('khela-ghar', '', {
   picture: ['.box', 200],
   css: `
-    body { background: #F3E4C4 !important; }
-    body > header, body > footer, main > .text, playground-game, .about, .run, .intro > h1, .lead { display: none !important; }
+    body { background: #FCF9F1 !important; }
+    body > header, body > footer, main > .pair, khela-ghar, .about, .run, .intro > h1, .lead { display: none !important; }
     .stage { display: block; margin: 0; }
     .shelf { position: absolute; left: 46px; top: 74px; width: 1150px; grid-template-columns: repeat(3, 1fr); gap: 44px 10px; margin: 0; }
     .box[aria-selected="true"] .sleeve { transform: translateX(11%); }
     .words { left: 826px; top: 372px; width: 340px; color: #2A1A0C; }
     .words h1 { font: 700 62px/1 'Mukta'; letter-spacing: -0.01em; margin: 0; color: #C4231C; }
     .words p { font: 700 31px/1.25 'Mukta'; margin: 18px 0 0; text-wrap: balance; }`,
-  words: '<div class="words"><h1>Playground</h1><p>Small daily games from the parts of India that never got an app</p></div>',
+  words: '<div class="words"><h1>Khela Ghar</h1><p>Small daily games from the parts of India that never got an app</p></div>',
 });
 
 await browser.close();

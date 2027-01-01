@@ -1,16 +1,18 @@
-// The Playground in a browser: each game played through, the tag on someone
+// Khela Ghar in a browser: each game played through, the tag on someone
 // else's site, and the page that shows them all. No other site is contacted;
 // Barsega's live weather is made up here.
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { ME, replay as replayKumir, river } from '../../Projects/Playground/kumir-danga/engine.js';
-import { replay as replayBarsega, skiesFor } from '../../Projects/Playground/barsega/engine.js';
-import { TALES } from '../../Projects/Playground/betaal/tales.js';
-import { play as playSakhi, replay as replaySakhi } from '../../Projects/Playground/na-sakhi/engine.js';
-import { RIDDLES } from '../../Projects/Playground/na-sakhi/riddles.js';
+import { ME, replay as replayKumir, river } from '../../Projects/KhelaGhar/kumir-danga/engine.js';
+import { replay as replayBarsega, skiesFor } from '../../Projects/KhelaGhar/barsega/engine.js';
+import { TALES } from '../../Projects/KhelaGhar/betaal/tales.js';
+import { play as playSakhi, replay as replaySakhi } from '../../Projects/KhelaGhar/na-sakhi/engine.js';
+import { RIDDLES } from '../../Projects/KhelaGhar/na-sakhi/riddles.js';
+import { fileFor, FILES, SKILL } from '../../server/llm/functions/agent.js';
 
 const DAY = '2027-01-01';
-const HOME = '/Projects/Playground/';
-const host = (tags) => `http://localhost:8765/tests/fixtures/playground-host.html?tags=${encodeURIComponent(JSON.stringify(tags))}`;
+const HOME = '/Projects/KhelaGhar/';
+const host = (tags) => `http://localhost:8765/tests/fixtures/khela-ghar-host.html?tags=${encodeURIComponent(JSON.stringify(tags))}`;
 
 function watch(page) {
   const errors = [];
@@ -414,26 +416,64 @@ test('the tag works on another site: events, sizes, the host’s link, and nothi
   expect(errors).toEqual([]);
 });
 
-test('a mobile web view gets the same messages as JSON text', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.got = { rn: [], flutter: [], ios: [] };
-    window.ReactNativeWebView = { postMessage: (t) => window.got.rn.push(t) };
-    window.Playground = { postMessage: (t) => window.got.flutter.push(t) };
-    window.webkit = { messageHandlers: { playground: { postMessage: (t) => window.got.ios.push(t) } } };
+for (const [address, source, names] of [
+  [`${HOME}kumir-danga/?embed`, 'khela-ghar', { window: 'KhelaGhar', ios: 'KhelaGhar' }],
+  ['/Projects/Playground/kumir-danga/?embed', 'playground', { window: 'Playground', ios: 'playground' }], // an app from before the new name
+]) {
+  test(`a mobile web view gets every message once, as JSON text, from ${address}`, async ({ context }) => {
+    for (const kinds of [['rn'], ['window'], ['ios'], ['window', 'ios']]) { // the last is Flutter on iOS
+      const page = await context.newPage();
+      await page.addInitScript(({ kinds, names }) => {
+        window.got = [];
+        const handler = { postMessage: (text) => window.got.push(JSON.parse(text)) };
+        if (kinds.includes('rn')) window.ReactNativeWebView = handler;
+        if (kinds.includes('window')) window[names.window] = handler;
+        if (kinds.includes('ios')) window.webkit = { messageHandlers: { [names.ios]: handler } };
+      }, { kinds, names });
+      await page.goto(address);
+      await expect(page.locator('#pad')).toBeVisible();
+      const ready = await page.evaluate(() => window.got.filter((message) => message.type === 'ready'));
+      expect(ready, kinds.join()).toHaveLength(1);
+      expect(ready[0]).toMatchObject({ source, v: 1, data: { game: 'kumir-danga' } });
+      await page.close();
+    }
   });
-  await page.goto(`${HOME}kumir-danga/?embed`);
-  await expect(page.locator('#pad')).toBeVisible();
-  const got = await page.evaluate(() => window.got);
-  for (const list of Object.values(got)) {
-    expect(JSON.parse(list.find((t) => JSON.parse(t).type === 'ready'))).toMatchObject({ source: 'playground', v: 1, data: { game: 'kumir-danga' } });
+}
+
+/* ── Its first name ─────────────────────────────────────────────────────── */
+
+test('links to the first addresses lead to the new ones, with all that comes after', async ({ page }) => {
+  for (const [from, to = from] of [[''], ['#barsega'], ['#embed'], ['betaal/?tale=lion'], ['kumir-danga/'], ['na-sakhi/?riddle=2'], ['barsega/?embed&date=2027-01-01', 'barsega/?embed=&date=2027-01-01&as=playground']]) {
+    await page.goto(`/Projects/Playground/${from}`);
+    await page.waitForURL((url) => url.href.endsWith(`:8765/Projects/KhelaGhar/${to}`));
   }
 });
 
-test('the page: matchboxes open games, results are stamped on them, and the code shown is the code that runs', async ({ page }) => {
+test('a site that embedded games under the first name keeps them: the old file, tag and events', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto(`${host([{ id: 'sakhi', attributes: { game: 'na-sakhi', riddle: '3', crowd: 'off', 'share-url': 'https://example.com/games' } }, { id: 'varjit', attributes: { game: 'varjit', date: DAY } }])}&old`);
+  const heard = () => page.evaluate(() => window.heard);
+  await expect.poll(async () => (await heard()).filter((h) => h.type === 'ready').map((h) => h.detail.game).sort()).toEqual(['na-sakhi', 'varjit']);
+  await say(page.frameLocator('#sakhi iframe'), 'the train');
+  await expect.poll(async () => (await heard()).at(-1).type).toBe('end');
+  const { id, detail } = (await heard()).at(-1);
+  expect([id, detail.game, detail.label]).toEqual(['sakhi', 'na-sakhi', 'Line 1']);
+  expect(detail.share).toContain('https://example.com/games');
+  await expect.poll(async () => Math.abs((await page.locator('#sakhi iframe').boundingBox()).height - (await page.frameLocator('#sakhi iframe').locator('#room').boundingBox()).height)).toBeLessThan(2);
+  expect(errors).toEqual([]);
+});
+
+test('a game played before the new name is still played', async ({ page }) => {
+  await page.addInitScript(([tale]) => localStorage.setItem('playground:betaal', JSON.stringify({ [tale]: { said: 1, burst: false } })), [TALES[0].id]);
+  await page.goto(`${HOME}betaal/?date=${DAY}`);
+  await expect(page.locator('.answer.is-yours')).toContainText(TALES[0].answers[1]);
+});
+
+test('the page: matchboxes open games, and results are stamped on them', async ({ page }) => {
   const errors = watch(page);
   await page.goto(`${HOME}#barsega`);
   await expect(page.locator('#play')).toHaveAttribute('game', 'barsega');
-  await expect(page.locator('#tag')).toContainText('<playground-game game="barsega">');
+  await expect(page.locator('#tag')).toContainText('<khela-ghar game="barsega">');
   await expect(page.locator('[data-about=barsega]')).toBeVisible();
   await expect(page.locator('#run')).toHaveText('0 of 5 played today');
 
@@ -452,10 +492,152 @@ test('the page: matchboxes open games, results are stamped on them, and the code
   await page.locator('#box-betaal').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#box-kumir-danga')).toHaveAttribute('aria-selected', 'true');
-  const [shown, runs] = await page.evaluate(() => [
-    document.getElementById('scoreboard-source').textContent, document.getElementById('scoreboard').textContent.trim()]);
-  expect(shown).toBe(runs);
   expect(errors).toEqual([]);
+});
+
+/* ── The two boxes: the code, and the agent ─────────────────────────────── */
+
+test('the code to embed a game: for the open game or another, and copied as it has to be pasted', async ({ page }) => {
+  await page.addInitScript(() => { navigator.clipboard.writeText = async (text) => { window.copied = text; }; });
+  await page.goto(`${HOME}#embed`);
+  await expect(page.getByRole('heading', { name: 'Put one on your site' })).toBeInViewport();
+  await page.getByText('Kumir Danga', { exact: true }).last().click();
+  await page.getByRole('button', { name: 'Copy the code' }).click();
+  await expect(page.locator('#copy')).toHaveText('Copied');
+  const copied = await page.evaluate(() => window.copied);
+  expect(copied).toBe(FILES.get('embed.html').code.trim().replace('betaal', 'kumir-danga')); // what the agent gives, too
+  await expect(page.locator('#play'), 'the game being played stays').toHaveAttribute('game', 'betaal');
+  await page.locator('#box-varjit').click();
+  await expect(page.getByRole('radio', { name: 'Varjit' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Varjit' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tag-game')).toHaveText('na-sakhi');
+});
+
+/** The agent's function, made up: what it is asked, and answers that come when the test says so. */
+async function agentOf(page, { game = 'betaal' } = {}) {
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.asked = [];
+    window.fetch = async (url, options) => {
+      if (!String(url).endsWith('/khelaGharAgent')) return real(url, options);
+      window.asked.push(JSON.parse(options.body));
+      if (window.refusal) return Response.json({ error: window.refusal.error }, { status: window.refusal.status });
+      if (window.isDown) throw new TypeError('Failed to fetch');
+      return new Response(new ReadableStream({
+        start(stream) {
+          window.send = (text) => stream.enqueue(new TextEncoder().encode(text));
+          window.hangUp = () => stream.close();
+        },
+      }));
+    };
+  });
+  await page.goto(`${HOME}#${game}`);
+  return {
+    input: page.getByLabel('Your question'),
+    last: page.locator('.message').last(),
+    asked: () => page.evaluate(() => window.asked),
+    async says(...events) {
+      await page.waitForFunction(() => window.send);
+      for (const event of events) await page.evaluate((e) => window.send(`data: ${JSON.stringify(e)}\n\n`), typeof event === 'string' ? { content: event } : event);
+    },
+  };
+}
+
+test('the agent: a question from a chip, a file to copy while the rest is written, and a second question', async ({ page }) => {
+  const errors = watch(page);
+  const agent = await agentOf(page, { game: 'na-sakhi' });
+  await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copied = text; }; });
+  await page.getByRole('button', { name: 'Add it to my React app' }).click();
+  await expect(page.locator('.message.user')).toHaveText('Add it to my React app');
+  await expect(page.locator('.typing-indicator')).toBeVisible();
+  await expect(page.locator('#chips')).toHaveCount(0);
+  await expect(agent.input).toBeFocused();
+  expect(await agent.asked()).toEqual([{ game: 'na-sakhi', messages: [{ role: 'user', content: 'Add it to my React app' }] }]);
+
+  const file = fileFor('KhelaGhar.jsx', 'na-sakhi');
+  await agent.says(`${file}\n\n`);
+  await expect(agent.last.locator('.file-name')).toContainText('KhelaGhar.jsx');
+  const copy = await agent.last.getByRole('button', { name: 'Copy' }).elementHandle();
+  await agent.says('Save it **with** your `components`, ', 'not <b>elsewhere</b>.');
+  await copy.click(); // still the same button
+  expect(await page.evaluate(() => window.copied)).toBe(file.split('\n').slice(1, -1).join('\n'));
+  await expect(agent.last.locator('p')).toHaveText('Save it with your components, not <b>elsewhere</b>.');
+  await expect(agent.last.locator('b')).toHaveCount(0);
+
+  await agent.input.fill('And in\nVue?');
+  await page.keyboard.press('Enter'); // it is still writing: nothing is sent, and nothing lost
+  await expect(agent.input).toHaveValue('And in\nVue?');
+  await agent.says({ done: true });
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('The answer is complete');
+  await page.evaluate(() => { window.send = null; });
+  await page.keyboard.press('Enter');
+  await agent.says('Yes.', { done: true });
+  await expect(agent.last).toHaveText('Yes.');
+  await expect(agent.input).toHaveValue('');
+  const [, second] = await agent.asked();
+  expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+  expect(second.messages[1].content).toBe(`${file}\n\nSave it **with** your \`components\`, not <b>elsewhere</b>.`);
+  expect(second.messages[2].content).toBe('And in\nVue?');
+  expect(errors).toEqual([]);
+});
+
+test('the agent: Enter in the middle of a Hindi or Bengali word does not send it', async ({ page }) => {
+  const agent = await agentOf(page);
+  await agent.input.fill('কুমি');
+  await agent.input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  expect(await agent.asked()).toEqual([]);
+  await page.keyboard.press('Shift+Enter');
+  await expect(agent.input).toHaveValue('কুমি\n');
+});
+
+test('the agent: a refusal, a lost connection and an answer that breaks off, each with the question still there', async ({ page }) => {
+  const agent = await agentOf(page);
+  const ask = async (text) => { await agent.input.fill(text); await page.keyboard.press('Enter'); };
+  await page.evaluate(() => { window.refusal = { status: 429, error: 'That is all I can answer for you this hour.' }; });
+  await ask('One?');
+  await expect(agent.last.locator('.problem')).toHaveText('That is all I can answer for you this hour.');
+  await expect(agent.input).toHaveValue('One?');
+  await page.evaluate(() => { window.refusal = null; window.isDown = true; });
+  await ask('Two?');
+  await expect(agent.last.locator('.problem')).toHaveText('I can’t be reached right now. Try again in a moment.');
+  await page.evaluate(() => { window.isDown = false; });
+  await ask('Three?');
+  await agent.says('Half an answer');
+  await page.evaluate(() => window.hangUp());
+  await expect(agent.last).toHaveText('Half an answerThe answer broke off. Ask me again.');
+  await page.evaluate(() => { window.send = null; });
+  await ask('Four?');
+  await agent.says('Whole.', { done: true });
+  await expect(agent.last).toHaveText('Whole.');
+  expect((await agent.asked()).at(-1).messages, 'what went wrong is not part of the conversation').toEqual([{ role: 'user', content: 'Four?' }]);
+});
+
+test('the agent: a long answer starts at its question, and stops following whoever scrolls', async ({ page }) => {
+  const agent = await agentOf(page);
+  const fromTop = () => page.evaluate(() => Math.round(document.querySelector('.message.user').getBoundingClientRect().top - document.getElementById('chat').getBoundingClientRect().top));
+  await page.getByRole('button', { name: 'Make a leaderboard' }).click();
+  for (let i = 0; i < 4; i++) await agent.says(`${fileFor('server.js', 'betaal')}\n\n`);
+  await expect.poll(fromTop).toBeLessThan(24);
+  expect(await fromTop()).toBeGreaterThan(0);
+  await page.locator('#chat').hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(fromTop).toBeLessThan(-200);
+  const at = await fromTop();
+  await agent.says('The end.', { done: true });
+  await expect(page.locator('.typing-indicator')).toHaveCount(0);
+  expect(await fromTop()).toBe(at);
+});
+
+test('the skill is a download, and the agent says where it goes', async ({ page }) => {
+  await agentOf(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download as a skill' }).click()]);
+  expect(download.suggestedFilename()).toBe('khela-ghar.zip');
+  const zip = readFileSync(await download.path());
+  expect(zip.includes(SKILL)).toBe(true);
+  await expect(page.locator('.message').last()).toContainText('.claude/skills for Claude Code');
+  expect(await page.evaluate(() => window.asked)).toEqual([]);
 });
 
 test('blocked storage does not stop the games', async ({ page }) => {
@@ -475,7 +657,7 @@ test('blocked storage does not stop the games', async ({ page }) => {
 for (const width of [320, 390, 768, 1440]) {
   test(`nothing runs off the side at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ['', '#varjit', 'betaal/', 'kumir-danga/', 'barsega/', 'na-sakhi/', 'na-sakhi/?riddle=24']) {
+    for (const path of ['', '#varjit', '#embed', 'betaal/', 'kumir-danga/', 'barsega/', 'na-sakhi/', 'na-sakhi/?riddle=24']) {
       await page.goto(`${HOME}${path}`);
       await page.waitForLoadState('load');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);

@@ -2,7 +2,7 @@
  * Nothing is asked of it until the player looks for a place.
  */
 
-import { sunHeight } from '/Projects/Playground/barsega/sun.js?v=e2f5b418';
+import { sunHeight } from '/Projects/KhelaGhar/barsega/sun.js?v=e2f5b418';
 
 const HOUR = 3600;
 const WET = 1;

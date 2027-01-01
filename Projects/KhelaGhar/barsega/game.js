@@ -4,11 +4,11 @@
  * engine.js. Your own sky is live, and is settled three hours later.
  */
 
-import { $, el, open, share } from '/Projects/Playground/shared/kit.js?v=0087eae0';
-import { results, vote } from '/Projects/Playground/shared/crowd.js?v=8c2da3c5';
-import { ROUNDS, replay, skiesFor } from '/Projects/Playground/barsega/engine.js?v=2742a872';
-import { painter, paints } from '/Projects/Playground/barsega/sky.js?v=3b83893d';
-import { fallen, places, skyNow } from '/Projects/Playground/barsega/live.js?v=ded61e83';
+import { $, el, open, share } from '/Projects/KhelaGhar/shared/kit.js?v=0a0d3bb1';
+import { results, vote } from '/Projects/KhelaGhar/shared/crowd.js?v=440bcaa0';
+import { ROUNDS, replay, skiesFor } from '/Projects/KhelaGhar/barsega/engine.js?v=7c82ffd2';
+import { painter, paints } from '/Projects/KhelaGhar/barsega/sky.js?v=3b83893d';
+import { fallen, places, skyNow } from '/Projects/KhelaGhar/barsega/live.js?v=9d49db8c';
 
 const WASHING = [
   ['sari', 'Ma’s good sari is out.'],

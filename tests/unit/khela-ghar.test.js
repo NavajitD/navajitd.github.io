@@ -1,16 +1,16 @@
-// The Playground: the rules of Kumir Danga, Barsega and Na Sakhi, Betaal's tales, and what visitors read.
+// Khela Ghar: the rules of Kumir Danga, Barsega and Na Sakhi, Betaal's tales, and what visitors read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FIRST_DAY, dayNumber, generator, isDate } from '../../Projects/Playground/shared/day.js';
-import * as kumir from '../../Projects/Playground/kumir-danga/engine.js';
-import * as barsega from '../../Projects/Playground/barsega/engine.js';
-import { SKIES } from '../../Projects/Playground/barsega/skies.js';
-import { sunHeight } from '../../Projects/Playground/barsega/sun.js';
-import { TALES } from '../../Projects/Playground/betaal/tales.js';
-import * as sakhi from '../../Projects/Playground/na-sakhi/engine.js';
-import { RIDDLES } from '../../Projects/Playground/na-sakhi/riddles.js';
-import { names, picture } from '../../Projects/Playground/na-sakhi/pictures.js';
+import { FIRST_DAY, dayNumber, generator, isDate } from '../../Projects/KhelaGhar/shared/day.js';
+import * as kumir from '../../Projects/KhelaGhar/kumir-danga/engine.js';
+import * as barsega from '../../Projects/KhelaGhar/barsega/engine.js';
+import { SKIES } from '../../Projects/KhelaGhar/barsega/skies.js';
+import { sunHeight } from '../../Projects/KhelaGhar/barsega/sun.js';
+import { TALES } from '../../Projects/KhelaGhar/betaal/tales.js';
+import * as sakhi from '../../Projects/KhelaGhar/na-sakhi/engine.js';
+import { RIDDLES } from '../../Projects/KhelaGhar/na-sakhi/riddles.js';
+import { names, picture } from '../../Projects/KhelaGhar/na-sakhi/pictures.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, ROOT), 'utf8');
@@ -218,11 +218,11 @@ test('Na Sakhi: a server gets the same score from the same guesses', () => {
 
 const PAGES = ['index.html', 'betaal/index.html', 'kumir-danga/index.html', 'barsega/index.html', 'na-sakhi/index.html'];
 const SCRIPTS = ['betaal/game.js', 'betaal/tales.js', 'kumir-danga/game.js', 'kumir-danga/pond.js', 'barsega/game.js', 'na-sakhi/game.js', 'na-sakhi/riddles.js'];
-const strings = (file) => (read(`Projects/Playground/${file}`).replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, '').match(/'(?:[^'\n\\]|\\.)*'|`[^`]*`/g) || []).join('\n');
+const strings = (file) => (read(`Projects/KhelaGhar/${file}`).replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, '').match(/'(?:[^'\n\\]|\\.)*'|`[^`]*`/g) || []).join('\n');
 
 test('visitors read plain hyphens and typographic apostrophes', () => {
   for (const page of PAGES) {
-    const text = read(`Projects/Playground/${page}`).replace(/<style>[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '');
+    const text = read(`Projects/KhelaGhar/${page}`).replace(/<style>[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '');
     assert.doesNotMatch(text, /[\u2013\u2014]/, page);
     assert.doesNotMatch(text.replace(/<pre>[\s\S]*?<\/pre>/g, '').replace(/<[^>]*>/g, ''), /\w'\w/, page);
   }
@@ -232,13 +232,32 @@ test('visitors read plain hyphens and typographic apostrophes', () => {
   }
 });
 
+test('its first name, Playground, is gone from what visitors read', () => {
+  for (const page of [...PAGES.map((p) => `Projects/KhelaGhar/${p}`), 'Projects/Varjit/index.html', 'projects.html', 'index.html', 'llms.txt', 'sitemap.xml']) {
+    assert.doesNotMatch(read(page), /Playground/, page); // "the Bengali playground game" is something else
+  }
+});
+
+test('links from its first day have a page that leads on, with the same picture in a chat', () => {
+  for (const page of PAGES) {
+    const [old, now] = ['Playground', 'KhelaGhar'].map((folder) => read(`Projects/${folder}/${page}`));
+    const address = `/Projects/KhelaGhar/${page.replace('index.html', '')}`;
+    assert.ok(old.includes(`<link rel="canonical" href="https://navajitd.github.io${address}">`), page);
+    assert.ok(old.includes(`content="0; url=${address}"`), page);
+    for (const part of ['og:title', 'og:description', 'og:image']) {
+      const tag = new RegExp(`<meta property="${part}" content="[^"]+">`);
+      assert.equal(old.match(tag)[0], now.match(tag)[0], `${page}: ${part}`);
+    }
+  }
+});
+
 test('the cut fonts hold every Bengali and Hindi letter on the pages', () => {
   // Cut from Google Fonts with &text=. New words need a new cut and a longer string here.
   const cut = {
     beng: 'কুমির ডাঙা তোর জলে নেমেছি নেমে জল ঘোলা করেছি পারলে ধর আমার পা নইলে খা খপ ধরেছে ফসকে গেল আহা',
     deva: 'बेताल बरसेगा वर्जित ना सखि हाँ',
   };
-  const shown = [...PAGES, 'kumir-danga/pond.js', 'na-sakhi/game.js'].map((file) => read(`Projects/Playground/${file}`)).join('');
+  const shown = [...PAGES, 'kumir-danga/pond.js', 'na-sakhi/game.js'].map((file) => read(`Projects/KhelaGhar/${file}`)).join('');
   for (const [script, letters] of Object.entries({ beng: /[\u0980-\u09ff]/g, deva: /[\u0900-\u097f]/g })) {
     const used = new Set(shown.normalize('NFC').match(letters));
     assert.ok(used.size > 5);
@@ -255,7 +274,7 @@ test('the original riddles only use letters that are in the cut of Laila', () =>
 
 test('the rules load by relative path, so a server can run them as they are', () => {
   for (const file of ['na-sakhi/engine.js', 'na-sakhi/riddles.js', 'kumir-danga/engine.js', 'barsega/engine.js', 'barsega/skies.js', 'shared/day.js']) {
-    const text = read(`Projects/Playground/${file}`);
+    const text = read(`Projects/KhelaGhar/${file}`);
     for (const [, from] of text.matchAll(/^import .* from '([^']+)'/gm)) assert.match(from, /^\.\.?\//, file);
     assert.doesNotMatch(text.replace(/\/\*[\s\S]*?\*\/|'[^'\n]*'/g, ''), /\b(document|window|localStorage|Date\.now|Math\.random)\b/, file);
   }

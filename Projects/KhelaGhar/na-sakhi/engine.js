@@ -2,7 +2,7 @@
  * too: replay(date, guesses) gives the score for what a player typed.
  */
 
-import { dayNumber } from '../shared/day.js?v=8a3af3d9';
+import { dayNumber } from '../shared/day.js?v=2c7d99e5';
 import { RIDDLES } from './riddles.js?v=7cb9cc06';
 
 export const LINES = 4; // three clues, and the last line, which rhymes

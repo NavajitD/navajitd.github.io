@@ -6,11 +6,11 @@
  * name him. Then she unpicks him and sews in what he is.
  */
 
-import { $, animate, el, open, query, share } from '/Projects/Playground/shared/kit.js?v=0087eae0';
-import { results, vote } from '/Projects/Playground/shared/crowd.js?v=8c2da3c5';
-import { LINES, hear, numberOn, play } from '/Projects/Playground/na-sakhi/engine.js?v=c331197b';
-import { RIDDLES } from '/Projects/Playground/na-sakhi/riddles.js?v=7cb9cc06';
-import { picture } from '/Projects/Playground/na-sakhi/pictures.js?v=cd4fae8a';
+import { $, animate, el, open, query, share } from '/Projects/KhelaGhar/shared/kit.js?v=0a0d3bb1';
+import { results, vote } from '/Projects/KhelaGhar/shared/crowd.js?v=440bcaa0';
+import { LINES, hear, numberOn, play } from '/Projects/KhelaGhar/na-sakhi/engine.js?v=3ba28fed';
+import { RIDDLES } from '/Projects/KhelaGhar/na-sakhi/riddles.js?v=7cb9cc06';
+import { picture } from '/Projects/KhelaGhar/na-sakhi/pictures.js?v=cd4fae8a';
 
 const NEVER = LINES; // the vote for a riddle nobody solved; the near guesses come after it
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

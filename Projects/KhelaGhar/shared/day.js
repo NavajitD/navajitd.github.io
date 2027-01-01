@@ -1,4 +1,4 @@
-/* Which day it is in the Playground. No DOM and no clock, so a server can use it too. */
+/* Which day it is in Khela Ghar. No DOM and no clock, so a server can use it too. */
 
 export const FIRST_DAY = '2027-01-01'; // No. 1 for Betaal, Kumir Danga and Barsega
 

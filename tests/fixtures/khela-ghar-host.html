@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>A site that embeds Khela Ghar</title>
+<!-- For tests/e2e/khela-ghar.spec.js. Opened from localhost, so the games on 127.0.0.1 are on another origin.
+     ?tags=[{"id":"a","attributes":{"game":"betaal","tale":"lion"}}]
+     &old: a site that did it when this was called Playground -->
+<body>
+<script>
+  const query = new URLSearchParams(location.search);
+  const [folder, tag, events] = query.has('old') ? ['Playground', 'playground-game', 'playground'] : ['KhelaGhar', 'khela-ghar', 'khela-ghar'];
+  window.heard = [];
+  for (const type of ['ready', 'start', 'burst', 'dip', 'sky', 'call', 'settled', 'letter', 'word', 'lamp', 'guess', 'end']) {
+    document.addEventListener(`${events}:${type}`, ({ target, detail }) => window.heard.push({ id: target.id, type, detail }));
+  }
+  for (const { id, attributes = {} } of JSON.parse(query.get('tags') || '[]')) {
+    const game = document.createElement(tag);
+    game.id = id;
+    for (const [name, value] of Object.entries(attributes)) game.setAttribute(name, value);
+    document.body.append(game);
+  }
+  const script = document.createElement('script');
+  script.src = `http://127.0.0.1:8765/Projects/${folder}/embed.js`;
+  document.head.append(script);
+</script>

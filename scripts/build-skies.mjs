@@ -1,4 +1,4 @@
-// Builds the skies for Barsega (Projects/Playground/barsega/skies.js): real
+// Builds the skies for Barsega (Projects/KhelaGhar/barsega/skies.js): real
 // afternoons and mornings from all over the world, and whether it rained in the
 // three hours that followed. Run it by hand to get a new set; the site never does.
 //
@@ -8,10 +8,10 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { sunHeight } from '../Projects/Playground/barsega/sun.js';
+import { sunHeight } from '../Projects/KhelaGhar/barsega/sun.js';
 
 const cache = process.argv[2];
-const OUT = new URL('../Projects/Playground/barsega/skies.js', import.meta.url);
+const OUT = new URL('../Projects/KhelaGhar/barsega/skies.js', import.meta.url);
 
 const PLACES = {
   IN: 'Cherrapunjee,Mumbai,Kolkata,Chennai,Bengaluru,Delhi,Jaipur,Jaisalmer,Leh,Kochi,Thiruvananthapuram,Guwahati,Shillong,Agartala,Imphal,Kohima,Aizawl,Gangtok,Darjeeling,Siliguri,Patna,Gaya,Varanasi,Lucknow,Bhopal,Indore,Nagpur,Pune,Mahabaleshwar,Panaji,Mangaluru,Hubballi,Hyderabad,Vijayawada,Visakhapatnam,Puri,Bhubaneswar,Ranchi,Raipur,Ahmedabad,Bhuj,Srinagar,Shimla,Manali,Dehradun,Port Blair,Madurai,Kodaikanal,Rameswaram,Amritsar',

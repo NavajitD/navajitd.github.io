@@ -9,7 +9,7 @@
  * Everybody gets the same river on the same day.
  */
 
-import { generator } from '../shared/day.js?v=8a3af3d9';
+import { generator } from '../shared/day.js?v=2c7d99e5';
 
 export const DIPS = 3;
 export const ME = 2;            // your place among the five, counting from 0

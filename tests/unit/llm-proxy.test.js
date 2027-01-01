@@ -214,3 +214,51 @@ describe('asking the providers', () => {
     assert.match((await providers(() => 200, { env: {} })()).answer.message, /No key/);
   }));
 });
+
+describe('an answer in pieces', () => {
+  const REQUEST = { kind: 'large', messages: [{ role: 'user', content: 'hi' }] };
+  const piece = content => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+  // `replies(name)` gives what each provider streams, in chunks of bytes or text, or a status.
+  const streaming = (replies, options) => {
+    const asked = [], heard = [];
+    const complete = createProviders({
+      env: { GROQ_API_KEYS: 'g1', OPENROUTER_API_KEYS: 'o1' },
+      fetch: async (url, { body }) => {
+        const name = /groq/.test(url) ? 'groq' : 'openrouter', reply = replies(name);
+        asked.push({ name, ...JSON.parse(body) });
+        if (typeof reply === 'number') return Response.json({ error: { message: 'no' } }, { status: reply });
+        return new Response(new ReadableStream({
+          start(stream) { for (const chunk of reply) chunk instanceof Error ? stream.error(chunk) : stream.enqueue(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk); stream.close?.(); },
+        }));
+      },
+      ...options,
+    });
+    return { asked, heard, ask: () => complete({ ...REQUEST, onText: text => heard.push(text) }) };
+  };
+
+  test('is passed on as it comes, without thoughts and comments, however the lines are cut', async () => {
+    const hindi = new TextEncoder().encode(piece('नमस्ते'));
+    const { ask, asked, heard } = streaming(() => [': waiting\n\n', 'data: {"choices":[{"delta":{"reasoning":"hm"}}]}\n\n', piece('a').slice(0, 20), `${piece('a').slice(20)}${piece(' b')}`, hindi.slice(0, 41), hindi.slice(41), 'data: {"choices":[]}\n\ndata: [DONE]\n\n']);
+    assert.equal(await ask(), 'a bनमस्ते');
+    assert.deepEqual(heard, ['a', ' b', 'नमस्ते']);
+    assert.equal(asked[0].stream, true);
+  });
+
+  test('comes from the next provider if the first says nothing, but never from two', quiet(async () => {
+    for (const silence of [503, [], [new Error('reset')], ['data: {"error":{"message":"busy"}}\n\n']]) {
+      const { ask, asked, heard } = streaming(name => name === 'groq' ? silence : [piece('yes')]);
+      assert.equal(await ask(), 'yes', JSON.stringify(silence));
+      assert.deepEqual(asked.map(a => a.name), ['groq', 'openrouter']);
+      assert.deepEqual(heard, ['yes']);
+    }
+    const broken = streaming(name => name === 'groq' ? [piece('half'), 'data: {"error":{"message":"gone"}}\n\n'] : [piece('yes')]);
+    await assert.rejects(broken.ask(), /gone/);
+    assert.deepEqual([broken.asked.length, broken.heard], [1, ['half']]);
+  }));
+
+  test('a caller may have an order of its own, and add to the requests of one provider', async () => {
+    const { ask, asked } = streaming(() => [piece('yes')], { order: ['openrouter', 'groq'], extra: { openrouter: { provider: { data_collection: 'deny' } } } });
+    await ask();
+    assert.deepEqual(asked.map(a => [a.name, a.provider]), [['openrouter', { data_collection: 'deny' }]]);
+  });
+});

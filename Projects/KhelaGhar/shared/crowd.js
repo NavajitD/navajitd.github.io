@@ -1,6 +1,6 @@
 /* What everyone else did. The site's database keeps one number per answer to
  * each question, and nothing about who gave it. When it can't be reached, the
- * games carry on without it.
+ * games carry on without it. The collection has Khela Ghar's first name.
  */
 
 const DATABASE = 'projects/recipes-7dc22/databases/(default)/documents';

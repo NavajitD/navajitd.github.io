@@ -182,22 +182,22 @@ test('changing an attribute loads that game; two tags on a page do not hear each
   await expect(a.locator('#says')).toContainText('Spell any Indian dish');
 });
 
-test('a mobile web view gets the same messages as JSON text', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.got = { rn: [], flutter: [], ios: [] };
-    window.ReactNativeWebView = { postMessage: (t) => got.rn.push(t) };
-    window.Varjit = { postMessage: (t) => got.flutter.push(t) };
-    window.webkit = { messageHandlers: { varjit: { postMessage: (t) => got.ios.push(t) } } };
+for (const kinds of [['rn'], ['window'], ['ios'], ['window', 'ios']]) { // the last is Flutter on iOS
+  test(`a mobile web view gets every message once, as JSON text: ${kinds.join(' and ')}`, async ({ page }) => {
+    await page.addInitScript((kinds) => {
+      window.got = [];
+      const handler = { postMessage: (text) => window.got.push(JSON.parse(text)) };
+      if (kinds.includes('rn')) window.ReactNativeWebView = handler;
+      if (kinds.includes('window')) window.Varjit = handler;
+      if (kinds.includes('ios')) window.webkit = { messageHandlers: { varjit: handler } };
+    }, kinds);
+    await page.goto('/Projects/Varjit/play.html?embed');
+    await page.keyboard.press(winningMoves(packOf('mithai'), DAY).moves[0]);
+    const got = await page.evaluate(() => window.got);
+    for (const { source } of got) expect(source).toBe('varjit');
+    for (const type of ['ready', 'letter']) expect(got.filter((m) => m.type === type), type).toHaveLength(1);
   });
-  await page.goto('/Projects/Varjit/play.html?embed');
-  await page.keyboard.press(winningMoves(packOf('mithai'), DAY).moves[0]);
-  const got = await page.evaluate(() => got);
-  for (const list of Object.values(got)) {
-    const types = list.map((t) => JSON.parse(t)).map((m) => { expect(m.source).toBe('varjit'); return m.type; });
-    expect(types).toContain('ready');
-    expect(types).toContain('letter');
-  }
-});
+}
 
 test('blocked storage does not stop the game', async ({ page }) => {
   const errors = watch(page);

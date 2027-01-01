@@ -5,7 +5,7 @@
  * in, or leave it out.
  */
 
-import { dayNumber } from '../shared/day.js?v=8a3af3d9';
+import { dayNumber } from '../shared/day.js?v=2c7d99e5';
 import { SKIES } from './skies.js?v=92a177c3';
 
 export const ROUNDS = 5;
